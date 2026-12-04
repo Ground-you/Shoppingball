@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
-import StoreHeader from '../Components/StoreHeader.vue';
+import axios from 'axios';
+import StoreHeader from '../components/StoreHeader.vue';
 
 const props = defineProps({
     shortcuts: { type: Array, default: () => [] },
@@ -22,6 +23,37 @@ const salePrice = computed(() => selected.value?.salePrice ?? selected.value?.pr
 const regularPrice = computed(() => selected.value?.regularPrice ?? props.product?.regularPrice ?? 0);
 const discount = computed(() => selected.value?.discount ?? 0);
 const richDetail = computed(() => String(props.product?.description || '').includes('<'));
+
+const cartMessage = ref('');
+const cartError = ref(false);
+const adding = ref(false);
+
+const addToCart = async () => {
+    if (props.preview || !optionId.value) {
+        return;
+    }
+
+    if (!props.buyer) {
+        window.location.href = '/login';
+        return;
+    }
+
+    cartMessage.value = '';
+    adding.value = true;
+
+    try {
+        const { data } = await axios.post('/cart', { sku_id: optionId.value, quantity: quantity.value });
+        cartError.value = false;
+        cartMessage.value = data.message;
+        window.dispatchEvent(new Event('cart-updated'));
+    } catch (error) {
+        const errors = error.response?.data?.errors || {};
+        cartError.value = true;
+        cartMessage.value = Object.values(errors)[0]?.[0] || error.response?.data?.message || '장바구니에 담지 못했습니다.';
+    } finally {
+        adding.value = false;
+    }
+};
 
 const buy = () => {
     if (props.preview || !optionId.value) {
@@ -99,8 +131,13 @@ const buy = () => {
 
                 <div class="mt-4 flex gap-2">
                     <input v-model.number="quantity" type="number" min="1" class="h-12 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
+                    <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:opacity-60" :disabled="adding" @click="addToCart">장바구니</button>
                     <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white" @click="buy">구매하기</button>
                 </div>
+                <p v-if="cartMessage" class="mt-2 text-sm" :class="cartError ? 'text-brand' : 'text-neutral-600'" role="status">
+                    {{ cartMessage }}
+                    <a v-if="!cartError" href="/cart" class="ml-1 font-bold text-brand">장바구니 보기</a>
+                </p>
 
                 <p v-if="store.shippingNotice" class="mt-6 text-sm leading-6 text-neutral-500">배송 {{ store.shippingNotice }}</p>
                 <p v-if="store.exchangeNotice" class="mt-2 text-sm leading-6 text-neutral-500">교환/반품 {{ store.exchangeNotice }}</p>

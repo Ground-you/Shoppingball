@@ -1,7 +1,7 @@
 <script setup>
-import { nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import axios from 'axios';
-import StoreHeader from '../Components/StoreHeader.vue';
+import StoreHeader from '../components/StoreHeader.vue';
 
 const props = defineProps({
     shortcuts: { type: Array, default: () => [] },
@@ -106,6 +106,12 @@ const claimOrder = ref(null);
 const claimType = ref('');
 const claimReason = ref('');
 const claimSkuId = ref('');
+const claimItemId = ref('');
+const claimItem = computed(() => claimOrder.value?.items?.find((item) => item.id === claimItemId.value) || claimOrder.value?.items?.[0] || null);
+const firstAvailableOption = (item) => item?.exchangeOptions?.find((option) => !option.stopped && !option.soldOut)?.id || '';
+const changeClaimItem = () => {
+    claimSkuId.value = firstAvailableOption(claimItem.value);
+};
 
 props.orders.forEach((order) => {
     claimForms[order.id] = {
@@ -124,7 +130,8 @@ const openReasonPopup = (order, type) => {
     claimOrder.value = order;
     claimType.value = type;
     claimReason.value = '';
-    claimSkuId.value = order.items[0]?.exchangeOptions?.find((option) => !option.soldOut)?.id || '';
+    claimItemId.value = order.items[0]?.id || '';
+    claimSkuId.value = firstAvailableOption(order.items[0]);
     formError.value = '';
     popup.value = 'claim';
 };
@@ -164,9 +171,9 @@ const sendReasonPopup = async () => {
     try {
         const payload = claimType.value === 'exchange'
             ? {
-                order_item_id: order.items[0]?.id,
+                order_item_id: claimItem.value?.id,
                 exchange_product_sku_id: claimSkuId.value,
-                quantity: order.items[0]?.quantity || 1,
+                quantity: claimItem.value?.quantity || 1,
                 reason_detail: reason,
             }
             : { reason_detail: reason };
@@ -457,13 +464,19 @@ const firstError = (error) => {
                 </form>
 
                 <form v-else-if="popup === 'claim'" class="mt-5 space-y-3" @submit.prevent="sendReasonPopup">
-                    <p class="text-sm text-neutral-600">{{ claimOrder?.items?.[0]?.name }} 사유를 5자 이상 입력해 주세요.</p>
+                    <p class="text-sm text-neutral-600">{{ claimType === 'exchange' ? claimItem?.name : claimOrder?.items?.[0]?.name }}<span v-if="claimType !== 'exchange' && claimOrder?.items?.length > 1"> 외 {{ claimOrder.items.length - 1 }}건</span> 사유를 5자 이상 입력해 주세요.</p>
+                    <select v-if="claimType === 'exchange' && claimOrder?.items?.length > 1" v-model="claimItemId" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand" @change="changeClaimItem">
+                        <option v-for="item in claimOrder.items" :key="item.id" :value="item.id">{{ item.name }} · {{ item.option }} ({{ item.quantity }}개)</option>
+                    </select>
                     <select v-if="claimType === 'exchange'" v-model="claimSkuId" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
                         <option value="" disabled>교환할 옵션</option>
-                        <option v-for="option in claimOrder?.items?.[0]?.exchangeOptions || []" :key="option.id" :value="option.id" :disabled="option.soldOut">
-                            {{ option.name }} · {{ option.soldOut ? '구매 불가' : `재고 ${option.stock}` }}
+                        <option v-for="option in claimItem?.exchangeOptions || []" :key="option.id" :value="option.id" :disabled="option.stopped">
+                            {{ option.name }} · {{ option.stopped ? '판매 중단' : option.soldOut ? '품절 (재입고 후 교환)' : `재고 ${option.stock}` }}
                         </option>
                     </select>
+                    <p v-if="claimType === 'exchange' && (claimItem?.exchangeOptions || []).some((option) => option.id === claimSkuId && option.soldOut)" class="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-neutral-600">
+                        선택한 옵션은 현재 품절입니다. 요청은 접수되지만, 판매자가 재고를 채워 승인해야 교환이 진행됩니다. 원하지 않으면 환불을 요청할 수 있어요.
+                    </p>
                     <textarea v-model="claimReason" rows="4" maxlength="500" placeholder="사유 (5자 이상)" class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-brand"></textarea>
                     <button type="submit" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white">{{ claimType === 'exchange' ? '교환 요청하기' : '환불 요청하기' }}</button>
                 </form>

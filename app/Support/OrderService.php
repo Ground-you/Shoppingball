@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Buyer;
 use App\Models\BuyerAddress;
+use App\Models\CartItem;
 use App\Models\Carrier;
 use App\Models\Order;
 use App\Models\OrderClaim;
@@ -29,79 +30,99 @@ class OrderService
 
     public function checkout(Buyer $buyer, int $skuId, int $quantity, array $address, ?string $paymentKey = null, bool $deferCharge = false): Order
     {
-        return DB::transaction(function () use ($buyer, $skuId, $quantity, $address, $paymentKey, $deferCharge) {
-            $sku = ProductSku::query()->whereKey($skuId)->lockForUpdate()->first();
+        return $this->checkoutItems($buyer, [['sku_id' => $skuId, 'quantity' => $quantity]], $address, $paymentKey, $deferCharge);
+    }
 
-            if (! $sku) {
-                throw ValidationException::withMessages(['sku' => '상품 옵션을 찾을 수 없습니다.']);
-            }
+    /**
+     * 한 판매자의 상품 여러 개를 한 주문으로 결제한다. (바로구매는 1개, 장바구니는 여러 개)
+     *
+     * @param  array<int, array{sku_id:int, quantity:int}>  $lines
+     */
+    public function checkoutItems(Buyer $buyer, array $lines, array $address, ?string $paymentKey = null, bool $deferCharge = false): Order
+    {
+        $quantities = [];
 
-            $sku->load(['product.store.seller']);
-            $product = $sku->product;
-            $store = $product?->store;
+        foreach ($lines as $line) {
+            $id = (int) $line['sku_id'];
+            $quantities[$id] = ($quantities[$id] ?? 0) + (int) $line['quantity'];
+        }
 
-            if (
-                ! $product
-                || ! $store
-                || ! $store->seller
-                || $product->sale_status !== 'ON_SALE'
-                || $product->approval_status !== 'APPROVED'
-                || $store->operation_status !== 'OPEN'
-                || $sku->status !== 'ON_SALE'
-            ) {
-                throw ValidationException::withMessages(['sku' => '지금 구매할 수 없는 상품입니다.']);
-            }
+        if (! $quantities) {
+            throw ValidationException::withMessages(['sku' => '주문할 상품이 없습니다.']);
+        }
 
-            if ($sku->stock_quantity < $quantity) {
-                throw ValidationException::withMessages(['quantity' => '재고가 부족합니다.']);
+        ksort($quantities);
+
+        return DB::transaction(function () use ($buyer, $quantities, $address, $paymentKey, $deferCharge) {
+            // 교착 방지를 위해 id 순서대로 잠근다.
+            $skus = ProductSku::query()->whereIn('id', array_keys($quantities))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $store = null;
+            $rows = [];
+            $productAmount = 0;
+
+            foreach ($quantities as $skuId => $quantity) {
+                $sku = $skus->get($skuId);
+
+                if (! $sku) {
+                    throw ValidationException::withMessages(['sku' => '상품 옵션을 찾을 수 없습니다.']);
+                }
+
+                $sku->load(['product.store.seller']);
+                $product = $sku->product;
+                $itemStore = $product?->store;
+
+                if (
+                    ! $product
+                    || ! $itemStore
+                    || ! $itemStore->seller
+                    || $product->sale_status !== 'ON_SALE'
+                    || $product->approval_status !== 'APPROVED'
+                    || $itemStore->operation_status !== 'OPEN'
+                    || $sku->status !== 'ON_SALE'
+                ) {
+                    throw ValidationException::withMessages(['sku' => '지금 구매할 수 없는 상품이 있습니다: '.($product?->product_name ?? '알 수 없는 상품')]);
+                }
+
+                if ($store && $store->id !== $itemStore->id) {
+                    throw ValidationException::withMessages(['sku' => '서로 다른 판매자의 상품은 한 번에 주문할 수 없습니다.']);
+                }
+
+                $store = $itemStore;
+
+                if ($sku->stock_quantity < $quantity) {
+                    throw ValidationException::withMessages(['quantity' => '재고가 부족합니다: '.$product->product_name.' '.$sku->option_name]);
+                }
+
+                $unit = ProductView::skuSale($product, $sku);
+                $rows[] = ['sku' => $sku, 'product' => $product, 'quantity' => $quantity, 'unit' => $unit];
+                $productAmount += $unit * $quantity;
             }
 
             $policy = $this->policyFor($store);
-            $unit = ProductView::skuSale($product, $sku);
-            $productAmount = $unit * $quantity;
             $shipping = $this->shippingFee($policy, $productAmount);
             $final = $productAmount + $shipping;
             $orderNumber = $this->number('C');
+            $orderName = $this->orderName(array_map(fn ($row) => $row['product']->product_name, $rows));
+            $skuIds = array_keys($quantities);
 
-            if ($deferCharge) {
-                $pending = Order::query()
-                    ->where('buyer_id', $buyer->id)
-                    ->where('order_status', 'PENDING_PAYMENT')
-                    ->whereHas('items', fn ($query) => $query->where('product_sku_id', $sku->id))
-                    ->lockForUpdate()
-                    ->latest('id')
-                    ->first();
-
-                if ($pending) {
-                    $pending->forceFill([
-                        'recipient_name' => $address['recipient_name'],
-                        'recipient_phone' => $address['recipient_phone'],
-                        'shipping_postal_code' => $address['postal_code'],
-                        'shipping_address_line1' => $address['address_line1'],
-                        'shipping_address_line2' => $address['address_line2'] ?? null,
-                        'delivery_request' => $address['delivery_request'] ?? null,
-                        'total_product_amount' => $productAmount,
-                        'shipping_fee' => $shipping,
-                        'final_payment_amount' => $final,
-                        'ordered_at' => now(),
-                    ])->save();
-
-                    $pending->items()->first()?->forceFill([
-                        'product_name' => $product->product_name,
-                        'option_name' => $sku->option_name,
-                        'unit_price' => $unit,
-                        'quantity' => $quantity,
-                        'item_amount' => $productAmount,
-                    ])->save();
-
-                    return $pending;
+            $createItems = function (Order $order) use ($rows, $store, $policy) {
+                foreach ($rows as $row) {
+                    OrderItem::query()->create([
+                        'order_id' => $order->id,
+                        'product_sku_id' => $row['sku']->id,
+                        'store_id' => $store->id,
+                        'applied_policy_id' => $policy->id,
+                        'product_name' => $row['product']->product_name,
+                        'option_name' => $row['sku']->option_name,
+                        'unit_price' => $row['unit'],
+                        'quantity' => $row['quantity'],
+                        'item_amount' => $row['unit'] * $row['quantity'],
+                        'item_status' => 'PREPARING',
+                    ]);
                 }
-            }
+            };
 
-            $order = Order::query()->create([
-                'order_number' => $orderNumber,
-                'buyer_id' => $buyer->id,
-                'order_status' => $deferCharge ? 'PENDING_PAYMENT' : 'PAID',
+            $fields = [
                 'recipient_name' => $address['recipient_name'],
                 'recipient_phone' => $address['recipient_phone'],
                 'shipping_postal_code' => $address['postal_code'],
@@ -112,20 +133,35 @@ class OrderService
                 'shipping_fee' => $shipping,
                 'final_payment_amount' => $final,
                 'ordered_at' => now(),
+            ];
+
+            if ($deferCharge) {
+                // 같은 상품 구성의 결제대기 주문이 있으면 새로 만들지 않고 갱신한다.
+                $pending = Order::query()
+                    ->with('items')
+                    ->where('buyer_id', $buyer->id)
+                    ->where('order_status', 'PENDING_PAYMENT')
+                    ->lockForUpdate()
+                    ->latest('id')
+                    ->get()
+                    ->first(fn (Order $candidate) => $candidate->items->pluck('product_sku_id')->map(fn ($id) => (int) $id)->sort()->values()->all() === $skuIds);
+
+                if ($pending) {
+                    $pending->forceFill($fields)->save();
+                    $pending->items()->delete();
+                    $createItems($pending);
+
+                    return $pending;
+                }
+            }
+
+            $order = Order::query()->create($fields + [
+                'order_number' => $orderNumber,
+                'buyer_id' => $buyer->id,
+                'order_status' => $deferCharge ? 'PENDING_PAYMENT' : 'PAID',
             ]);
 
-            OrderItem::query()->create([
-                'order_id' => $order->id,
-                'product_sku_id' => $sku->id,
-                'store_id' => $store->id,
-                'applied_policy_id' => $policy->id,
-                'product_name' => $product->product_name,
-                'option_name' => $sku->option_name,
-                'unit_price' => $unit,
-                'quantity' => $quantity,
-                'item_amount' => $productAmount,
-                'item_status' => 'PREPARING',
-            ]);
+            $createItems($order);
 
             if ($deferCharge) {
                 return $order;
@@ -134,7 +170,7 @@ class OrderService
             $result = $this->gateway->charge([
                 'orderNumber' => $orderNumber,
                 'amount' => $final,
-                'orderName' => $product->product_name,
+                'orderName' => $orderName,
                 'paymentKey' => $paymentKey,
             ]);
 
@@ -153,10 +189,27 @@ class OrderService
                 'paid_at' => now(),
             ]);
 
-            $this->takeStock($sku, $quantity);
+            foreach ($rows as $row) {
+                $this->takeStock($row['sku'], $row['quantity']);
+            }
+
+            $this->clearCart($buyer->id, $skuIds);
 
             return $order;
         });
+    }
+
+    public function orderName(array $productNames): string
+    {
+        $first = (string) ($productNames[0] ?? '');
+        $name = count($productNames) > 1 ? $first.' 외 '.(count($productNames) - 1).'건' : $first;
+
+        return mb_substr($name, 0, 100);
+    }
+
+    private function clearCart(int $buyerId, array $skuIds): void
+    {
+        CartItem::query()->where('buyer_id', $buyerId)->whereIn('product_sku_id', $skuIds)->delete();
     }
 
     public function confirmToss(Buyer $buyer, string $orderNumber, string $paymentKey, int $amount): Order
@@ -186,7 +239,7 @@ class OrderService
         $result = $this->gateway->charge([
             'orderNumber' => $order->order_number,
             'amount' => $amount,
-            'orderName' => (string) $order->items->first()?->product_name,
+            'orderName' => $this->orderName($order->items->pluck('product_name')->all()),
             'paymentKey' => $paymentKey,
         ]);
 
@@ -222,6 +275,8 @@ class OrderService
                 $locked->order_status = 'PAID';
                 $locked->save();
 
+                $this->clearCart((int) $locked->buyer_id, $locked->items->pluck('product_sku_id')->all());
+
                 Payment::query()->create([
                     'order_id' => $locked->id,
                     'payment_method' => 'toss',
@@ -254,6 +309,7 @@ class OrderService
                 throw ValidationException::withMessages(['order' => '발송 전 주문만 취소할 수 있습니다.']);
             }
 
+            $this->guardRefunded($order);
             $this->guardOpenClaim($order);
 
             $claim = OrderClaim::query()->create([
@@ -285,6 +341,7 @@ class OrderService
                 throw ValidationException::withMessages(['order' => '취소된 주문은 교환할 수 없습니다.']);
             }
 
+            $this->guardRefunded($order);
             $this->guardOpenClaim($order);
             $item = $order->items->firstWhere('id', $itemId);
 
@@ -303,8 +360,9 @@ class OrderService
                 throw ValidationException::withMessages(['exchange_product_sku_id' => '같은 상품의 옵션만 교환할 수 있습니다.']);
             }
 
-            if ($exchange->status !== 'ON_SALE') {
-                throw ValidationException::withMessages(['exchange_product_sku_id' => '판매중인 옵션만 교환할 수 있습니다.']);
+            // 품절(SOLD_OUT) 옵션도 요청은 받는다. 재고 확인은 판매자가 승인할 때 한다.
+            if (! in_array($exchange->status, ['ON_SALE', 'SOLD_OUT'], true)) {
+                throw ValidationException::withMessages(['exchange_product_sku_id' => '판매가 중단된 옵션으로는 교환할 수 없습니다.']);
             }
 
             $claim = OrderClaim::query()->create([
@@ -335,6 +393,7 @@ class OrderService
                 throw ValidationException::withMessages(['order' => '배송이 완료된 주문만 환불을 요청할 수 있습니다.']);
             }
 
+            $this->guardRefunded($order);
             $this->guardOpenClaim($order);
 
             $claim = OrderClaim::query()->create([
@@ -509,6 +568,16 @@ class OrderService
                     throw ValidationException::withMessages(['decision' => '교환 요청만 승인할 수 있습니다.']);
                 }
 
+                foreach ($claim->items as $claimItem) {
+                    $target = ProductSku::query()->find($claimItem->exchange_product_sku_id);
+
+                    if (! $target || $target->status === 'STOPPED' || $target->stock_quantity < $claimItem->quantity) {
+                        throw ValidationException::withMessages([
+                            'decision' => '교환할 옵션의 재고가 부족합니다. 재고를 채운 뒤 승인하거나 요청을 거절해 주세요.',
+                        ]);
+                    }
+                }
+
                 $claim->forceFill([
                     'claim_status' => 'APPROVED',
                     'responded_at' => now(),
@@ -563,6 +632,7 @@ class OrderService
 
         return $orders->map(function (Order $order) use ($skus) {
             $open = $order->claims->contains(fn ($claim) => $claim->claim_status === 'REQUESTED');
+            $refunded = $this->isRefunded($order);
             $code = $order->order_status;
             $statusName = $this->claimHeadline($order) ?? StatusLabel::name('order', $code);
             $payment = $order->payments->sortByDesc('id')->first();
@@ -583,9 +653,9 @@ class OrderService
                 'paymentStatus' => StatusLabel::name('payment', $payment?->payment_status),
                 'refundAmount' => ProductView::money($refundAmount),
                 'finalPaymentAmount' => ProductView::money($order->final_payment_amount),
-                'canCancel' => in_array($code, ['PAID', 'ACCEPTED', 'PREPARING'], true) && ! $open,
-                'canExchange' => ! in_array($code, ['CANCELED', 'PENDING_PAYMENT'], true) && ! $open,
-                'canReturn' => in_array($code, ['DELIVERED', 'CONFIRMED'], true) && ! $open,
+                'canCancel' => in_array($code, ['PAID', 'ACCEPTED', 'PREPARING'], true) && ! $open && ! $refunded,
+                'canExchange' => ! in_array($code, ['CANCELED', 'PENDING_PAYMENT'], true) && ! $open && ! $refunded,
+                'canReturn' => in_array($code, ['DELIVERED', 'CONFIRMED'], true) && ! $open && ! $refunded,
                 'canDelete' => in_array($code, ['CANCELED', 'DELIVERED', 'CONFIRMED'], true),
                 'tracking' => [
                     'shipped' => in_array($code, ['SHIPPING', 'DELIVERED'], true),
@@ -610,7 +680,8 @@ class OrderService
                             'id' => $option->id,
                             'name' => $option->option_name,
                             'stock' => $option->stock_quantity,
-                            'soldOut' => $option->status !== 'ON_SALE',
+                            'soldOut' => $option->status === 'SOLD_OUT' || $option->stock_quantity < 1,
+                            'stopped' => $option->status === 'STOPPED',
                         ])->values(),
                     ];
                 })->values(),
@@ -1029,7 +1100,7 @@ class OrderService
             throw ValidationException::withMessages(['order' => '주문을 찾을 수 없습니다.']);
         }
 
-        $locked->load('items', 'claims');
+        $locked->load('items', 'claims', 'payments');
 
         return $locked;
     }
@@ -1056,6 +1127,23 @@ class OrderService
 
         if (! $ownsAll) {
             abort(404);
+        }
+    }
+
+    private function isRefunded(Order $order): bool
+    {
+        $order->loadMissing('items', 'claims', 'payments');
+
+        return $order->order_status === 'CANCELED'
+            || $order->payments->contains(fn ($payment) => $payment->payment_status === 'CANCELED')
+            || $order->claims->contains(fn ($claim) => $claim->claim_status === 'COMPLETED' && in_array($claim->claim_type, ['CANCEL', 'RETURN'], true))
+            || $order->items->contains(fn ($item) => in_array($item->item_status, ['RETURNED', 'CANCELED'], true));
+    }
+
+    private function guardRefunded(Order $order): void
+    {
+        if ($this->isRefunded($order)) {
+            throw ValidationException::withMessages(['order' => '이미 환불이 완료된 주문입니다.']);
         }
     }
 
