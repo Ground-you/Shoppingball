@@ -28,7 +28,7 @@ const logout = async () => {
                 <a href="/seller" class="text-[22px] font-black tracking-tight text-brand">ccuppang 판매자</a>
                 <div class="flex items-center gap-4 text-[13px]">
                     <span class="hidden text-neutral-500 sm:inline">{{ account.storeName || account.sellerName }}</span>
-                    <a href="/" class="text-neutral-600">스토어 보기</a>
+                    <a href="/" target="_blank" rel="noopener" class="text-neutral-600">스토어 보기</a>
                     <button type="button" class="font-bold text-brand" @click="logout">로그아웃</button>
                 </div>
             </div>
