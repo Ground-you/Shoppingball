@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Support\ProductView;
+use App\Support\ReviewService;
 use Illuminate\Support\Facades\Auth;
 
 class StorefrontProductController extends Controller
@@ -42,6 +43,7 @@ class StorefrontProductController extends Controller
                     'nickname' => $buyer->nickname,
                 ] : null,
                 'product' => ProductView::detail($product),
+                'reviews' => app(ReviewService::class)->forProduct($product, 1, $buyer?->id),
                 'store' => [
                     'name' => $store->store_name,
                     'logo' => $store->logo_url,

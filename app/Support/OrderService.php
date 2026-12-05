@@ -13,6 +13,7 @@ use App\Models\Payment;
 use App\Models\Policy;
 use App\Models\ProductSku;
 use App\Models\Refund;
+use App\Models\Review;
 use App\Models\Shipment;
 use App\Models\Store;
 use App\Payments\PaymentGateway;
@@ -630,7 +631,12 @@ class OrderService
             ->get()
             ->keyBy('id');
 
-        return $orders->map(function (Order $order) use ($skus) {
+        $reviews = Review::query()
+            ->whereIn('order_item_id', $orders->flatMap->items->pluck('id'))
+            ->get()
+            ->keyBy('order_item_id');
+
+        return $orders->map(function (Order $order) use ($skus, $reviews) {
             $open = $order->claims->contains(fn ($claim) => $claim->claim_status === 'REQUESTED');
             $refunded = $this->isRefunded($order);
             $code = $order->order_status;
@@ -663,8 +669,9 @@ class OrderService
                     'number' => $trackingNumber,
                     'url' => $trackingUrl,
                 ],
-                'items' => $order->items->map(function (OrderItem $item) use ($skus) {
+                'items' => $order->items->map(function (OrderItem $item) use ($skus, $reviews, $order) {
                     $sku = $skus->get($item->product_sku_id);
+                    $review = $reviews->get($item->id);
                     $options = $sku?->product?->skus ?? collect();
                     $image = $sku?->product?->images?->firstWhere('is_main', true) ?? $sku?->product?->images?->first();
 
@@ -676,6 +683,14 @@ class OrderService
                         'option' => $item->option_name,
                         'quantity' => $item->quantity,
                         'amount' => ProductView::money($item->item_amount),
+                        'canReview' => ! $review && $sku !== null && $this->reviewBlocker($order, $item) === null,
+                        'review' => $review ? [
+                            'id' => $review->id,
+                            'rating' => $review->rating,
+                            'content' => $review->content,
+                            'photos' => $review->photos ?? [],
+                            'sellerReply' => $review->seller_reply,
+                        ] : null,
                         'exchangeOptions' => $options->map(fn (ProductSku $option) => [
                             'id' => $option->id,
                             'name' => $option->option_name,
@@ -1128,6 +1143,24 @@ class OrderService
         if (! $ownsAll) {
             abort(404);
         }
+    }
+
+    /**
+     * 이 주문상품에 후기를 쓸 수 없는 이유. 쓸 수 있으면 null.
+     * 상품을 받았고(배송완료·구매확정) 취소·환불되지 않은 주문만 작성할 수 있다.
+     */
+    public function reviewBlocker(Order $order, OrderItem $item): ?string
+    {
+        if ($this->isRefunded($order)) {
+            return '취소·환불된 주문의 상품에는 후기를 작성할 수 없습니다.';
+        }
+
+        if (! in_array($order->order_status, ['DELIVERED', 'CONFIRMED'], true)
+            || ! in_array($item->item_status, ['DELIVERED', 'CONFIRMED'], true)) {
+            return '상품을 받은 뒤에 후기를 작성할 수 있습니다.';
+        }
+
+        return null;
     }
 
     private function isRefunded(Order $order): bool

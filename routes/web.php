@@ -6,12 +6,14 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\Seller\AccountController;
 use App\Http\Controllers\Seller\AuthController as SellerAuthController;
 use App\Http\Controllers\Seller\DashboardController;
 use App\Http\Controllers\Seller\InventoryController;
 use App\Http\Controllers\Seller\OrderController as SellerOrderController;
 use App\Http\Controllers\Seller\ProductController as SellerProductController;
+use App\Http\Controllers\Seller\ReviewController as SellerReviewController;
 use App\Http\Controllers\Seller\StoreController;
 use App\Http\Controllers\StorefrontProductController;
 use Illuminate\Support\Facades\Route;
@@ -53,9 +55,14 @@ Route::middleware('auth:buyer')->group(function () {
     Route::post('/orders/{order}/exchange', [BuyerOrderController::class, 'exchange'])->name('orders.exchange');
     Route::post('/orders/{order}/return', [BuyerOrderController::class, 'returnOrder'])->name('orders.return');
     Route::delete('/orders/{order}', [BuyerOrderController::class, 'destroy'])->name('orders.destroy');
+
+    Route::post('/order-items/{item}/review', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/reviews/{review}', [ReviewController::class, 'update'])->name('reviews.update');
+    Route::delete('/reviews/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
 });
 
 Route::get('/products/{product}', [StorefrontProductController::class, 'show'])->name('products.show');
+Route::get('/products/{product}/reviews', [ReviewController::class, 'index'])->name('products.reviews');
 
 Route::prefix('seller')->name('seller.')->group(function () {
     Route::middleware('guest:seller')->group(function () {
@@ -93,6 +100,10 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::get('/orders/{order}', [SellerOrderController::class, 'show'])->name('orders.show');
         Route::post('/orders/{order}/progress', [SellerOrderController::class, 'progress'])->name('orders.progress');
         Route::post('/orders/{order}/claims/{claim}', [SellerOrderController::class, 'claim'])->name('orders.claims');
+
+        Route::get('/reviews', [SellerReviewController::class, 'index'])->name('reviews.index');
+        Route::post('/reviews/{review}/reply', [SellerReviewController::class, 'reply'])->name('reviews.reply');
+        Route::delete('/reviews/{review}/reply', [SellerReviewController::class, 'destroyReply'])->name('reviews.reply.destroy');
 
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory');
         Route::patch('/inventory/{sku}', [InventoryController::class, 'update'])->name('inventory.update');

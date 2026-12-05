@@ -12,6 +12,7 @@ const items = [
     { id: 'store', label: '상점 관리', href: '/seller/store' },
     { id: 'products', label: '상품 관리', href: '/seller/products' },
     { id: 'orders', label: '주문 관리', href: '/seller/orders' },
+    { id: 'reviews', label: '후기 관리', href: '/seller/reviews' },
     { id: 'inventory', label: '재고 관리', href: '/seller/inventory' },
 ];
 

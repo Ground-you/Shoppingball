@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref } from 'vue';
 import axios from 'axios';
 import StoreHeader from '../components/StoreHeader.vue';
+import ReviewStars from '../components/ReviewStars.vue';
 
 const props = defineProps({
     shortcuts: { type: Array, default: () => [] },
@@ -185,6 +186,109 @@ const sendReasonPopup = async () => {
     }
 };
 
+const REVIEW_MAX_PHOTOS = 3;
+const reviewItem = ref(null);
+const reviewBusy = ref(false);
+const reviewForm = reactive({ rating: 0, content: '', keep: [], files: [], previews: [] });
+const reviewPhotoCount = computed(() => reviewForm.keep.length + reviewForm.files.length);
+
+const resetReviewPhotos = () => {
+    reviewForm.previews.forEach((url) => URL.revokeObjectURL(url));
+    reviewForm.previews = [];
+    reviewForm.files = [];
+};
+
+const openReview = (item) => {
+    resetReviewPhotos();
+    reviewItem.value = item;
+    reviewForm.rating = item.review?.rating || 0;
+    reviewForm.content = item.review?.content || '';
+    reviewForm.keep = [...(item.review?.photos || [])];
+    formError.value = '';
+    popup.value = 'review';
+};
+
+const openReviewDelete = (item) => {
+    reviewItem.value = item;
+    formError.value = '';
+    popup.value = 'review-delete';
+};
+
+const addReviewFiles = (event) => {
+    const picked = Array.from(event.target.files || []);
+    event.target.value = '';
+    formError.value = '';
+
+    picked.forEach((file) => {
+        if (reviewPhotoCount.value >= REVIEW_MAX_PHOTOS) {
+            formError.value = `사진은 최대 ${REVIEW_MAX_PHOTOS}장까지 올릴 수 있습니다.`;
+        } else if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+            formError.value = '사진은 jpg, png, webp, gif 파일만 올릴 수 있습니다.';
+        } else if (file.size > 5 * 1024 * 1024) {
+            formError.value = '사진 한 장은 5MB 이하여야 합니다.';
+        } else {
+            reviewForm.files.push(file);
+            reviewForm.previews.push(URL.createObjectURL(file));
+        }
+    });
+};
+
+const removeKeptPhoto = (url) => {
+    reviewForm.keep = reviewForm.keep.filter((kept) => kept !== url);
+};
+
+const removeNewPhoto = (index) => {
+    URL.revokeObjectURL(reviewForm.previews[index]);
+    reviewForm.previews.splice(index, 1);
+    reviewForm.files.splice(index, 1);
+};
+
+const sendReview = async () => {
+    formError.value = '';
+
+    if (!reviewForm.rating) {
+        formError.value = '별점을 선택해 주세요.';
+        return;
+    }
+
+    if (reviewForm.content.trim().length < 10) {
+        formError.value = '후기는 10자 이상 입력해 주세요.';
+        return;
+    }
+
+    const editing = Boolean(reviewItem.value?.review);
+    const body = new FormData();
+    body.append('rating', reviewForm.rating);
+    body.append('content', reviewForm.content.trim());
+    reviewForm.files.forEach((file) => body.append('photos[]', file));
+    reviewForm.keep.forEach((url) => body.append('keep_photos[]', url));
+
+    reviewBusy.value = true;
+
+    try {
+        const url = editing ? `/reviews/${reviewItem.value.review.id}` : `/order-items/${reviewItem.value.id}/review`;
+        const { data } = await axios.post(url, body);
+        window.location.href = data.redirect;
+    } catch (error) {
+        formError.value = firstError(error) || error.response?.data?.message || '후기를 저장하지 못했습니다.';
+    } finally {
+        reviewBusy.value = false;
+    }
+};
+
+const removeReview = async () => {
+    reviewBusy.value = true;
+
+    try {
+        const { data } = await axios.delete(`/reviews/${reviewItem.value.review.id}`);
+        window.location.href = data.redirect;
+    } catch (error) {
+        formError.value = firstError(error) || error.response?.data?.message || '후기를 삭제하지 못했습니다.';
+    } finally {
+        reviewBusy.value = false;
+    }
+};
+
 const removeOrder = async () => {
     await axios.delete(`/orders/${deleting.value.id}`);
     window.location.reload();
@@ -194,6 +298,7 @@ const closePopup = () => {
     popup.value = null;
     formError.value = '';
     deleting.value = null;
+    resetReviewPhotos();
     postcodeOpen.value = false;
 };
 
@@ -372,15 +477,31 @@ const firstError = (error) => {
                     </div>
                     <div class="mt-4 flex flex-col gap-4 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center">
                         <div class="min-w-0 flex-1">
-                            <component :is="item.productId ? 'a' : 'div'" v-for="item in order.items" :key="item.id" :href="item.productId ? `/products/${item.productId}` : null" class="mt-4 flex items-center gap-4 first:mt-0">
-                                <img v-if="item.image" :src="item.image" alt="" class="h-28 w-28 shrink-0 rounded-xl object-cover">
-                                <div v-else class="h-28 w-28 shrink-0 rounded-xl bg-neutral-100"></div>
-                                <div class="min-w-0">
-                                    <p class="line-clamp-2 text-base font-semibold">{{ item.name }}</p>
-                                    <p class="mt-1 text-sm text-neutral-500">{{ item.option }}</p>
-                                    <p class="mt-2 text-sm font-medium">{{ won(item.amount) }} · {{ item.quantity }}개</p>
+                            <div v-for="item in order.items" :key="item.id" class="mt-4 first:mt-0">
+                                <component :is="item.productId ? 'a' : 'div'" :href="item.productId ? `/products/${item.productId}` : null" class="flex items-center gap-4">
+                                    <img v-if="item.image" :src="item.image" alt="" class="h-28 w-28 shrink-0 rounded-xl object-cover">
+                                    <div v-else class="h-28 w-28 shrink-0 rounded-xl bg-neutral-100"></div>
+                                    <div class="min-w-0">
+                                        <p class="line-clamp-2 text-base font-semibold">{{ item.name }}</p>
+                                        <p class="mt-1 text-sm text-neutral-500">{{ item.option }}</p>
+                                        <p class="mt-2 text-sm font-medium">{{ won(item.amount) }} · {{ item.quantity }}개</p>
+                                    </div>
+                                </component>
+                                <div v-if="item.canReview || item.review" class="mt-3 sm:pl-32">
+                                    <div v-if="item.review" class="rounded-lg bg-neutral-50 px-3 py-2 text-sm">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <ReviewStars :value="item.review.rating" />
+                                            <span class="shrink-0 text-xs">
+                                                <button type="button" class="text-neutral-500 underline" @click="openReview(item)">수정</button>
+                                                <button type="button" class="ml-3 text-neutral-500 underline" @click="openReviewDelete(item)">삭제</button>
+                                            </span>
+                                        </div>
+                                        <p class="mt-1 line-clamp-2 whitespace-pre-line">{{ item.review.content }}</p>
+                                        <p v-if="item.review.sellerReply" class="mt-1 text-xs font-medium text-brand">판매자 답글이 달렸어요</p>
+                                    </div>
+                                    <button v-else type="button" class="h-9 rounded-lg border border-brand px-4 text-sm font-medium text-brand" @click="openReview(item)">후기 작성</button>
                                 </div>
-                            </component>
+                            </div>
                         </div>
                         <div class="flex w-full shrink-0 flex-col gap-2 sm:w-36">
                             <button type="button" class="h-10 rounded-lg border border-brand text-sm font-medium text-brand" @click="trackOrder(order)">배송 조회</button>
@@ -430,6 +551,8 @@ const firstError = (error) => {
                         {{ popup === 'address-delete' ? '배송지 삭제' : '' }}
                         {{ popup === 'payment-delete' ? '결제 수단 삭제' : '' }}
                         {{ popup === 'order-delete' ? '주문내역 삭제' : '' }}
+                        {{ popup === 'review' ? (reviewItem?.review ? '후기 수정' : '후기 작성') : '' }}
+                        {{ popup === 'review-delete' ? '후기 삭제' : '' }}
                         {{ popup === 'claim' ? (claimType === 'exchange' ? '교환 요청' : '환불 요청') : '' }}
                         {{ popup === 'withdraw' ? '회원탈퇴' : '' }}
                     </h2>
@@ -462,6 +585,53 @@ const firstError = (error) => {
                     <label class="flex items-center gap-2 text-sm"><input v-model="paymentForm.is_default" type="checkbox" class="accent-brand">기본 결제 수단으로 설정</label>
                     <button type="submit" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white">저장</button>
                 </form>
+
+                <form v-else-if="popup === 'review'" class="mt-5 space-y-3" @submit.prevent="sendReview">
+                    <p class="text-sm text-neutral-600">{{ reviewItem?.name }}<span v-if="reviewItem?.option"> · {{ reviewItem.option }}</span></p>
+                    <div class="flex items-center gap-1" role="radiogroup" aria-label="별점">
+                        <button
+                            v-for="n in 5"
+                            :key="n"
+                            type="button"
+                            class="text-3xl leading-none"
+                            :class="n <= reviewForm.rating ? 'text-amber-500' : 'text-neutral-300'"
+                            :aria-label="`${n}점`"
+                            @click="reviewForm.rating = n"
+                        >★</button>
+                        <span class="ml-2 text-sm text-neutral-500">{{ reviewForm.rating ? `${reviewForm.rating}점` : '별점을 선택해 주세요' }}</span>
+                    </div>
+                    <textarea v-model="reviewForm.content" rows="5" maxlength="1000" placeholder="상품은 어떠셨나요? (10자 이상)" class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-brand"></textarea>
+                    <p class="-mt-2 text-right text-xs text-neutral-400">{{ reviewForm.content.length }}/1000</p>
+                    <div class="flex flex-wrap gap-2">
+                        <div v-for="url in reviewForm.keep" :key="url" class="relative">
+                            <img :src="url" alt="" class="h-20 w-20 rounded-lg object-cover">
+                            <button type="button" class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-black/70 text-xs text-white" aria-label="사진 삭제" @click="removeKeptPhoto(url)">×</button>
+                        </div>
+                        <div v-for="(url, index) in reviewForm.previews" :key="url" class="relative">
+                            <img :src="url" alt="" class="h-20 w-20 rounded-lg object-cover">
+                            <button type="button" class="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-black/70 text-xs text-white" aria-label="사진 삭제" @click="removeNewPhoto(index)">×</button>
+                        </div>
+                        <label v-if="reviewPhotoCount < REVIEW_MAX_PHOTOS" class="grid h-20 w-20 cursor-pointer place-items-center rounded-lg border border-dashed border-neutral-300 text-center text-xs text-neutral-500">
+                            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden" @change="addReviewFiles">
+                            <span>+ 사진<br>{{ reviewPhotoCount }}/{{ REVIEW_MAX_PHOTOS }}</span>
+                        </label>
+                    </div>
+                    <p v-if="reviewItem?.review?.sellerReply" class="rounded-lg bg-neutral-50 px-3 py-2 text-sm">
+                        <span class="font-bold">판매자 답글</span><br>
+                        <span class="whitespace-pre-line">{{ reviewItem.review.sellerReply }}</span>
+                    </p>
+                    <button type="submit" :disabled="reviewBusy" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white disabled:opacity-60">
+                        {{ reviewItem?.review ? '수정하기' : '등록하기' }}
+                    </button>
+                </form>
+
+                <div v-else-if="popup === 'review-delete'" class="mt-5">
+                    <p class="text-sm text-neutral-600">이 후기를 삭제합니다. 삭제하면 되돌릴 수 없고, 같은 상품에 다시 후기를 쓸 수 있어요.</p>
+                    <div class="mt-5 flex gap-2">
+                        <button type="button" class="h-11 flex-1 rounded-lg border border-neutral-300 text-sm" @click="closePopup">취소</button>
+                        <button type="button" :disabled="reviewBusy" class="h-11 flex-1 rounded-lg bg-brand text-sm font-bold text-white disabled:opacity-60" @click="removeReview">삭제</button>
+                    </div>
+                </div>
 
                 <form v-else-if="popup === 'claim'" class="mt-5 space-y-3" @submit.prevent="sendReasonPopup">
                     <p class="text-sm text-neutral-600">{{ claimType === 'exchange' ? claimItem?.name : claimOrder?.items?.[0]?.name }}<span v-if="claimType !== 'exchange' && claimOrder?.items?.length > 1"> 외 {{ claimOrder.items.length - 1 }}건</span> 사유를 5자 이상 입력해 주세요.</p>

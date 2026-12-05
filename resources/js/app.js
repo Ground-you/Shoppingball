@@ -20,6 +20,7 @@ import SellerProductForm from './pages/Seller/ProductForm.vue';
 import SellerInventory from './pages/Seller/Inventory.vue';
 import SellerOrders from './pages/Seller/Orders.vue';
 import SellerOrderDetail from './pages/Seller/OrderDetail.vue';
+import SellerReviews from './pages/Seller/Reviews.vue';
 
 const pages = {
     Home,
@@ -40,6 +41,7 @@ const pages = {
     SellerInventory,
     SellerOrders,
     SellerOrderDetail,
+    SellerReviews,
 };
 
 const root = document.getElementById('app');

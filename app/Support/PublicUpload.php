@@ -10,7 +10,7 @@ class PublicUpload
 {
     public static function store(UploadedFile $file, string $folder): string
     {
-        if (! in_array($folder, ['products', 'stores'], true)) {
+        if (! in_array($folder, ['products', 'stores', 'reviews'], true)) {
             throw new \InvalidArgumentException('업로드 폴더가 올바르지 않습니다.');
         }
 
