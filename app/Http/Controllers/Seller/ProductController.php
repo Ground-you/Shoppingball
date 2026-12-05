@@ -93,7 +93,7 @@ class ProductController extends Controller
     public function autosaveExisting(Request $request, Product $product)
     {
         $product = $this->own($product);
-        abort_unless($product->sale_status === 'DRAFT', 422);
+        abort_unless($product->sale_status === 'DRAFT', 422, '이미 등록된 상품은 임시저장할 수 없습니다. 수정 내용은 "저장" 버튼으로 반영해 주세요.');
 
         return $this->autosaveResponse($this->persist($request, $product, true));
     }
@@ -516,9 +516,25 @@ class ProductController extends Controller
 
     private function own(Product $product): Product
     {
-        abort_unless($product->store_id === SellerContext::store()->id, 404);
+        abort_unless($product->store_id === SellerContext::store()->id, 404, '내 스토어의 상품이 아니거나 이미 삭제된 상품입니다.');
 
         return $product->load(['images', 'skus', 'brand', 'category']);
+    }
+
+    private function iniBytes(string $key): int
+    {
+        $value = trim((string) ini_get($key));
+        if ($value === '' || $value === '0') {
+            return PHP_INT_MAX;
+        }
+        $number = (int) $value;
+
+        return match (strtolower(substr($value, -1))) {
+            'g' => $number * 1024 ** 3,
+            'm' => $number * 1024 ** 2,
+            'k' => $number * 1024,
+            default => $number,
+        };
     }
 
     private function formProps(?Product $product): array
@@ -536,6 +552,13 @@ class ProductController extends Controller
                 ->values()
                 ->all(),
             'store' => $this->storeCard(),
+            'uploadLimits' => [
+                'imageBytes' => 5 * 1024 * 1024,
+                'serverBytes' => min(
+                    $this->iniBytes('upload_max_filesize'),
+                    $this->iniBytes('post_max_size'),
+                ),
+            ],
             'product' => $product ? [
                 'id' => $product->id,
                 'product_name' => $product->product_name,

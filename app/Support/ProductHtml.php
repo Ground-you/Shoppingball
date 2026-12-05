@@ -30,7 +30,17 @@ class ProductHtml
             $result .= $document->saveHTML($child);
         }
 
-        $result = trim(html_entity_decode($result, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        // saveHTML()이 한글 등을 숫자 엔티티로 바꾸므로 ASCII 밖 문자만 되돌린다.
+        // (전체를 디코딩하면 &lt;script&gt; 같은 글자가 실제 태그가 되어 XSS가 된다.)
+        $result = trim(preg_replace_callback(
+            '/&#(x[0-9a-fA-F]+|\d+);/',
+            static function (array $m): string {
+                $code = $m[1][0] === 'x' ? hexdec(substr($m[1], 1)) : (int) $m[1];
+
+                return $code > 127 && $code <= 0x10FFFF ? mb_chr($code, 'UTF-8') : $m[0];
+            },
+            $result,
+        ));
 
         return $result === '' ? null : $result;
     }

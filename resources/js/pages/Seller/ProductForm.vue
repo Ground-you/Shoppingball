@@ -12,6 +12,7 @@ const props = defineProps({
     categories: { type: Array, default: () => [] },
     product: { type: Object, default: null },
     store: { type: Object, default: () => ({}) },
+    uploadLimits: { type: Object, default: () => ({ imageBytes: 5 * 1024 * 1024, serverBytes: 0 }) },
 });
 
 const form = reactive({
@@ -48,14 +49,25 @@ let autosaveTimer = null;
 let autosaving = false;
 let quiet = false;
 
+const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+
 const onFiles = (event) => {
+    const rejected = [];
+    const limit = Math.min(props.uploadLimits.imageBytes || Infinity, props.uploadLimits.serverBytes || Infinity);
     [...event.target.files].forEach((file) => {
+        if (file.size > limit) {
+            rejected.push(`${file.name} (${mb(file.size)})`);
+            return;
+        }
         previews.value.push({
             key: `file-${previewSeq++}`,
             url: URL.createObjectURL(file),
             file,
         });
     });
+    if (rejected.length) {
+        message.value = `용량 한도(${mb(limit)})를 넘어 제외된 이미지: ${rejected.join(', ')}`;
+    }
     if (!mainImage.value && previews.value.length) {
         mainImage.value = previews.value[0].key;
     }
@@ -319,7 +331,7 @@ const submit = async () => {
             </label>
             <div class="mt-4 text-sm">
                 <span class="mb-1 block text-[12px] text-neutral-500">상품 상세 설명</span>
-                <DetailEditor v-model="form.description" />
+                <DetailEditor v-model="form.description" :max-image-bytes="Math.min(uploadLimits.imageBytes || 0, uploadLimits.serverBytes || Infinity)" />
             </div>
 
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
