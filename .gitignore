@@ -33,3 +33,8 @@ Thumbs.db
 # Database & Storage
 /*.sqlite
 /storage/*.key
+
+# Ignore uploaded files in public/uploads except for .gitkeep
+/public/uploads/*
+!/public/uploads/.gitkeep
+/public/fonts-manifest.dev.json
