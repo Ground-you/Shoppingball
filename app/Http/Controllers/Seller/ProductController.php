@@ -24,6 +24,9 @@ use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
+    /** 정상가(원가)의 최소 금액. 할인 판매가는 0원까지 입력할 수 있다. */
+    private const MIN_REGULAR_PRICE = 500;
+
     public function index()
     {
         $store = SellerContext::store();
@@ -282,7 +285,7 @@ class ProductController extends Controller
             'skus' => ['required', 'array', 'min:1', 'max:30'],
             'skus.*.id' => ['nullable', 'integer'],
             'skus.*.option_name' => ['required', 'string', 'max:200'],
-            'skus.*.regular_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'skus.*.regular_price' => ['required', 'numeric', 'min:'.self::MIN_REGULAR_PRICE, 'max:99999999'],
             'skus.*.sale_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'skus.*.stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'skus.*.sold_out' => ['nullable', 'boolean'],
@@ -295,6 +298,7 @@ class ProductController extends Controller
             'skus.required' => '옵션을 하나 이상 등록해 주세요.',
             'skus.*.option_name.required' => '옵션 이름을 입력해 주세요.',
             'skus.*.regular_price.required' => '옵션 정상가를 입력해 주세요.',
+            'skus.*.regular_price.min' => '정상가는 '.number_format(self::MIN_REGULAR_PRICE).'원 이상이어야 합니다. (할인가는 0원까지 입력할 수 있습니다.)',
             'skus.*.sale_price.required' => '옵션 판매가를 입력해 주세요.',
             'images.*.image' => '상품 이미지는 이미지 파일만 올릴 수 있습니다.',
             'images.*.max' => '이미지는 5MB 이하만 올릴 수 있습니다.',

@@ -406,7 +406,7 @@ const submit = async () => {
                         </label>
                         <label class="block text-sm">
                             <span class="mb-1 block text-[12px] font-medium text-neutral-500">정상가</span>
-                            <input v-model="sku.regular_price" type="number" min="0" class="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand">
+                            <input v-model="sku.regular_price" type="number" min="500" placeholder="500원 이상" class="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand">
                         </label>
                         <label class="block text-sm">
                             <span class="mb-1 block text-[12px] font-medium text-neutral-500">판매가</span>

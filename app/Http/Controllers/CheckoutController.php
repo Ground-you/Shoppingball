@@ -134,6 +134,12 @@ class CheckoutController extends Controller
 
         if ($this->orders->driver() === 'toss') {
             $order = $this->orders->checkoutItems($buyer, $data['items'], $address, null, true);
+
+            // 0원 주문은 결제 없이 이미 완료되었으므로 토스 결제창을 열지 않는다.
+            if ($order->order_status === 'PAID') {
+                return response()->json(['redirect' => route('mypage'), 'orderNumber' => $order->order_number, 'free' => true]);
+            }
+
             $order->load('items');
             $request->session()->put('checkout_return', [
                 'order_number' => $order->order_number,

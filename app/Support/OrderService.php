@@ -17,6 +17,7 @@ use App\Models\Review;
 use App\Models\Shipment;
 use App\Models\Store;
 use App\Payments\PaymentGateway;
+use App\Payments\PaymentResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -117,6 +118,9 @@ class OrderService
             $policy = $this->policyFor($store);
             $shipping = $this->shippingFee($policy, $productAmount);
             $final = $productAmount + $shipping;
+            // 0원 주문은 토스 결제창을 거치지 않고(토스는 0원을 받지 않는다) 바로 주문을 완료한다.
+            $free = $final <= 0;
+            $deferCharge = $deferCharge && ! $free;
             $orderNumber = $this->number('C');
             $orderName = $this->orderName(array_map(fn ($row) => $row['product']->product_name, $rows));
             $skuIds = array_keys($quantities);
@@ -186,12 +190,14 @@ class OrderService
                 return $order;
             }
 
-            $result = $this->gateway->charge([
-                'orderNumber' => $orderNumber,
-                'amount' => $final,
-                'orderName' => $orderName,
-                'paymentKey' => $paymentKey,
-            ]);
+            $result = $free
+                ? new PaymentResult(true, 'free-'.$orderNumber)
+                : $this->gateway->charge([
+                    'orderNumber' => $orderNumber,
+                    'amount' => $final,
+                    'orderName' => $orderName,
+                    'paymentKey' => $paymentKey,
+                ]);
 
             if (! $result->successful) {
                 throw ValidationException::withMessages([
@@ -201,7 +207,7 @@ class OrderService
 
             Payment::query()->create([
                 'order_id' => $order->id,
-                'payment_method' => $this->gateway->driver(),
+                'payment_method' => $free ? 'free' : $this->gateway->driver(),
                 'payment_amount' => $final,
                 'payment_status' => 'PAID',
                 'transaction_id' => $result->transactionId,
@@ -1001,12 +1007,15 @@ class OrderService
         }
 
         $amount = ProductView::money($payment->payment_amount);
-        $result = $this->gateway->refund([
-            'transactionId' => (string) $payment->transaction_id,
-            'orderNumber' => $order->order_number,
-            'amount' => $amount,
-            'reason' => $claim->reason_detail ?: '판매자 취소 승인',
-        ]);
+        // 0원으로 주문한 건은 돌려줄 결제가 없으므로 결제사(토스)에 취소를 요청하지 않는다.
+        $result = $amount <= 0
+            ? new PaymentResult(true, 'free-refund-'.$order->order_number)
+            : $this->gateway->refund([
+                'transactionId' => (string) $payment->transaction_id,
+                'orderNumber' => $order->order_number,
+                'amount' => $amount,
+                'reason' => $claim->reason_detail ?: '판매자 취소 승인',
+            ]);
 
         if (! $result->successful) {
             throw ValidationException::withMessages([

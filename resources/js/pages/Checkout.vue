@@ -45,6 +45,8 @@ const shippingFee = computed(() => {
     return props.shipping.fee;
 });
 const total = computed(() => productAmount.value + shippingFee.value);
+// 0원 주문은 토스 결제창(0원 결제 불가)을 거치지 않고 바로 주문된다.
+const isFree = computed(() => total.value <= 0);
 // 결제를 시작하기 전에 이 화면을 떠나면(뒤로 가기, 탭 닫기) 잡아 둔 수량을 바로 풀어 준다.
 // 결제창이 열린 뒤에는 토스가 다른 주소로 이동할 수 있으므로 풀지 않고, 결제 성공·실패·취소 때 서버가 푼다.
 let paymentStarted = false;
@@ -79,7 +81,7 @@ const loadToss = () => new Promise((resolve, reject) => {
 });
 
 onMounted(async () => {
-    if (props.payment.driver !== 'toss' || !props.payment.tossClientKey || !props.addresses.length) {
+    if (props.payment.driver !== 'toss' || !props.payment.tossClientKey || !props.addresses.length || isFree.value) {
         return;
     }
 
@@ -99,7 +101,7 @@ onMounted(async () => {
 });
 
 watch(total, async (value) => {
-    if (!widgets.value) {
+    if (!widgets.value || value <= 0) {
         return;
     }
 
@@ -171,6 +173,13 @@ const submit = async () => {
 
     try {
         const { data } = await axios.post('/checkout', form);
+
+        if (data.free) {
+            // 0원 주문은 이미 완료되었다.
+            paymentStarted = true;
+            window.location.href = data.redirect;
+            return;
+        }
 
         if (props.payment.driver === 'toss') {
             paymentOpened = true;
@@ -251,7 +260,8 @@ const submit = async () => {
                         <p class="mt-2 flex justify-between font-bold"><span>결제 금액</span><span>{{ won(total) }}</span></p>
                     </div>
 
-                    <div v-if="payment.driver === 'toss'" class="space-y-3">
+                    <p v-if="isFree" class="rounded-xl bg-neutral-50 px-4 py-3 text-sm text-neutral-600">결제 금액이 0원이라 결제 없이 바로 주문됩니다.</p>
+                    <div v-else-if="payment.driver === 'toss'" class="space-y-3">
                         <p class="text-sm font-medium">결제수단</p>
                         <p class="text-sm text-neutral-500">카드와 간편결제를 고른 뒤 결제하기를 누르면 토스 결제창이 열립니다.</p>
                         <div id="toss-payment-method"></div>
@@ -259,8 +269,8 @@ const submit = async () => {
                     </div>
                     <p v-else class="text-sm text-neutral-500">테스트 결제로 바로 결제 완료 처리됩니다. 나중에 토스페이먼츠로 바꿀 수 있습니다.</p>
                     <p v-if="message" class="text-sm text-brand">{{ message }}</p>
-                    <button type="submit" class="h-12 w-full rounded-lg bg-brand font-bold text-white disabled:opacity-60" :disabled="submitting || hasSoldOut || !form.address_id || (payment.driver === 'toss' ? !widgetReady : payment.driver !== 'manual')">
-                        {{ hasSoldOut ? '구매할 수 없는 상품 포함' : '결제하기' }}
+                    <button type="submit" class="h-12 w-full rounded-lg bg-brand font-bold text-white disabled:opacity-60" :disabled="submitting || hasSoldOut || !form.address_id || (payment.driver === 'toss' ? (!isFree && !widgetReady) : payment.driver !== 'manual')">
+                        {{ hasSoldOut ? '구매할 수 없는 상품 포함' : (isFree ? '주문하기' : '결제하기') }}
                     </button>
                 </form>
 
