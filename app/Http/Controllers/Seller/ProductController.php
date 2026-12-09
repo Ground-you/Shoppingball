@@ -370,6 +370,19 @@ class ProductController extends Controller
     {
         $kept = [];
 
+        // 처리 중인 주문이 남아 있는 옵션은 삭제할 수 없다. (구매자 돈을 받고 옵션을 지워 버리는 것을 막는다)
+        $keepIds = collect($rows)->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+
+        foreach (ProductSku::query()->where('product_id', $product->id)->whereNotIn('id', $keepIds)->get() as $doomed) {
+            $open = OpenOrders::forSku($doomed->id);
+
+            if ($open > 0) {
+                throw ValidationException::withMessages([
+                    'skus' => "'{$doomed->option_name}' 옵션에 처리가 끝나지 않은 주문이 {$open}건 있어 삭제할 수 없습니다. 주문을 모두 처리한 뒤 삭제하거나, 삭제 대신 '이 옵션 품절'로 바꿔 주세요.",
+                ]);
+            }
+        }
+
         foreach (array_values($rows) as $index => $row) {
             $payload = [
                 'option_name' => $row['option_name'],
@@ -598,6 +611,8 @@ class ProductController extends Controller
                     'sale_price' => ProductView::skuSale($product, $sku),
                     'stock_quantity' => $sku->stock_quantity,
                     'sold_out' => $sku->status === 'SOLD_OUT',
+                    // 처리 중인 주문 수. 1건 이상이면 화면에서 옵션 삭제를 막는다.
+                    'open_orders' => OpenOrders::forSku($sku->id),
                 ])->values()->all(),
             ] : null,
         ];

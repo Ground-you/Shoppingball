@@ -29,6 +29,12 @@ class OpenOrders
         return self::count(fn (Builder $query) => $query->whereIn('order_items.product_sku_id', $skuIds));
     }
 
+    /** 이 옵션이 들어 있는 처리 중인 주문 수 */
+    public static function forSku(int $skuId): int
+    {
+        return self::count(fn (Builder $query) => $query->where('order_items.product_sku_id', $skuId));
+    }
+
     /** @param  int|array<int, int>  $storeIds */
     public static function forStore(int|array $storeIds): int
     {

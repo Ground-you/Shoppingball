@@ -109,6 +109,14 @@ const addSku = () => {
 
 const removeSku = (index) => {
     if (skus.value.length === 1) return;
+
+    const open = Number(skus.value[index].open_orders) || 0;
+    if (open > 0) {
+        message.value = `'${skus.value[index].option_name || '이'}' 옵션에 처리가 끝나지 않은 주문이 ${open}건 있어 삭제할 수 없습니다. 주문을 모두 처리한 뒤 삭제하거나, 삭제 대신 '이 옵션 품절'로 바꿔 주세요.`;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+    message.value = '';
     skus.value.splice(index, 1);
 };
 

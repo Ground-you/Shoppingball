@@ -35,9 +35,17 @@ const bulk = async (saleStatus) => {
 };
 
 const remove = async (id) => {
+    message.value = '';
     if (!window.confirm('이 상품을 삭제할까요?')) return;
-    await axios.delete(`/seller/products/${id}`);
-    window.location.reload();
+
+    try {
+        await axios.delete(`/seller/products/${id}`);
+        window.location.reload();
+    } catch (error) {
+        // 처리 중인 주문이 있어 삭제할 수 없는 경우 등 서버가 알려 주는 이유를 그대로 보여 준다.
+        message.value = firstError(error, '상품을 삭제하지 못했습니다.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 };
 </script>
 
