@@ -256,17 +256,134 @@ const btn = (active) => [
 .detail-editor-frame .detail-editor-body p {
     min-height: 1.6em;
 }
-.detail-editor-frame .detail-editor-body ul {
-    list-style: disc;
-    padding-left: 1.25rem;
-}
+.detail-editor-frame .detail-editor-body ul,
 .detail-editor-frame .detail-editor-body ol {
-    list-style: decimal;
-    padding-left: 1.25rem;
+    list-style: none;
+    padding-left: 0.25rem;
+    counter-reset: item;
+}
+.detail-editor-frame .detail-editor-body li {
+    --n: 14px;
+    --ms: 11.9px;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    counter-increment: item;
 }
 .detail-editor-frame .detail-editor-body li > p {
+    flex: 1;
+    min-width: 0;
     margin: 0;
+    font-size: 0.875rem;
 }
+/* 목록 기호는 항목 첫 글자 구간의 크기에 맞춰 커지되(상한·하한 있음) 그 글자와 같은 기준선에 놓는다. */
+.detail-editor-frame .detail-editor-body li::before {
+    flex: none;
+    box-sizing: border-box;
+    min-width: 1.5rem;
+    text-align: center;
+    font-size: var(--ms);
+    line-height: 1;
+    /* 기호가 글자보다 작을 때 글자 가운데 높이에 오도록 올린다 */
+    transform: translateY(calc((var(--n) - var(--ms)) * -0.17));
+}
+.detail-editor-frame .detail-editor-body ul > li::before {
+    content: "\2022";
+    width: 1.5rem;
+}
+.detail-editor-frame .detail-editor-body ol > li::before {
+    content: counter(item) ".";
+    font-weight: 600;
+}
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 8px"]) { --n: 8px; --ms: 10px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 9px"]) { --n: 9px; --ms: 10px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 10px"]) { --n: 10px; --ms: 10px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 11px"]) { --n: 11px; --ms: 10px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 12px"]) { --n: 12px; --ms: 10.2px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 13px"]) { --n: 13px; --ms: 11.0px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 14px"]) { --n: 14px; --ms: 11.9px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 15px"]) { --n: 15px; --ms: 12.8px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 16px"]) { --n: 16px; --ms: 13.6px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 17px"]) { --n: 17px; --ms: 14.4px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 18px"]) { --n: 18px; --ms: 15.3px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 19px"]) { --n: 19px; --ms: 16.1px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 20px"]) { --n: 20px; --ms: 17.0px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 21px"]) { --n: 21px; --ms: 17.8px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 22px"]) { --n: 22px; --ms: 18.7px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 23px"]) { --n: 23px; --ms: 19.6px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 24px"]) { --n: 24px; --ms: 20.4px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 25px"]) { --n: 25px; --ms: 21.2px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 26px"]) { --n: 26px; --ms: 22.1px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 27px"]) { --n: 27px; --ms: 22.9px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 28px"]) { --n: 28px; --ms: 23.8px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 29px"]) { --n: 29px; --ms: 24.6px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 30px"]) { --n: 30px; --ms: 25.5px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 31px"]) { --n: 31px; --ms: 26.3px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 32px"]) { --n: 32px; --ms: 27.2px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 33px"]) { --n: 33px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 34px"]) { --n: 34px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 35px"]) { --n: 35px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 36px"]) { --n: 36px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 37px"]) { --n: 37px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 38px"]) { --n: 38px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 39px"]) { --n: 39px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 40px"]) { --n: 40px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 41px"]) { --n: 41px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 42px"]) { --n: 42px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 43px"]) { --n: 43px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 44px"]) { --n: 44px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 45px"]) { --n: 45px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 46px"]) { --n: 46px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 47px"]) { --n: 47px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 48px"]) { --n: 48px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 49px"]) { --n: 49px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 50px"]) { --n: 50px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 51px"]) { --n: 51px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 52px"]) { --n: 52px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 53px"]) { --n: 53px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 54px"]) { --n: 54px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 55px"]) { --n: 55px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 56px"]) { --n: 56px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 57px"]) { --n: 57px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 58px"]) { --n: 58px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 59px"]) { --n: 59px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 60px"]) { --n: 60px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 61px"]) { --n: 61px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 62px"]) { --n: 62px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 63px"]) { --n: 63px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 64px"]) { --n: 64px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 65px"]) { --n: 65px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 66px"]) { --n: 66px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 67px"]) { --n: 67px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 68px"]) { --n: 68px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 69px"]) { --n: 69px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 70px"]) { --n: 70px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 71px"]) { --n: 71px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 72px"]) { --n: 72px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 73px"]) { --n: 73px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 74px"]) { --n: 74px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 75px"]) { --n: 75px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 76px"]) { --n: 76px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 77px"]) { --n: 77px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 78px"]) { --n: 78px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 79px"]) { --n: 79px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 80px"]) { --n: 80px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 81px"]) { --n: 81px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 82px"]) { --n: 82px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 83px"]) { --n: 83px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 84px"]) { --n: 84px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 85px"]) { --n: 85px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 86px"]) { --n: 86px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 87px"]) { --n: 87px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 88px"]) { --n: 88px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 89px"]) { --n: 89px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 90px"]) { --n: 90px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 91px"]) { --n: 91px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 92px"]) { --n: 92px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 93px"]) { --n: 93px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 94px"]) { --n: 94px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 95px"]) { --n: 95px; --ms: 28px; }
+.detail-editor-frame .detail-editor-body li:has(> p > span:first-child[style*="font-size: 96px"]) { --n: 96px; --ms: 28px; }
 .detail-editor-frame .detail-editor-body img {
     display: inline-block;
     max-width: 100%;

@@ -31,7 +31,7 @@ class ProductController extends Controller
             ->where('store_id', $store->id)
             ->latest()
             ->get()
-            ->map(function (Product $product) {
+            ->map(function (Product $product) use ($store) {
                 $image = $product->images->firstWhere('is_main', true) ?? $product->images->first();
 
                 return [
@@ -42,6 +42,10 @@ class ProductController extends Controller
                     'salePrice' => ProductView::money($product->sale_price),
                     'status' => $product->sale_status,
                     'statusName' => StatusLabel::name('sale', $product->sale_status),
+                    // 구매자에게 실제로 보이는 상품인지 (상세 페이지 조건과 동일)
+                    'live' => $product->sale_status === 'ON_SALE'
+                        && $product->approval_status === 'APPROVED'
+                        && $store->operation_status === 'OPEN',
                     'stock' => $product->skus->sum('stock_quantity'),
                     'category' => $product->category?->category_name,
                 ];

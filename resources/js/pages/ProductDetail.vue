@@ -150,15 +150,26 @@ const buy = () => {
                 </p>
                 <p v-if="regularPrice > salePrice" class="text-sm text-neutral-400 line-through">{{ won(regularPrice) }}</p>
 
-                <ul class="mt-6 divide-y divide-neutral-200 rounded-2xl border border-neutral-200">
-                    <li v-for="option in product.options" :key="option.id" class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                        <label class="flex min-w-0 flex-1 items-center gap-3">
-                            <input v-model="optionId" type="radio" :value="option.id" :disabled="option.soldOut">
-                        <div>
-                            <p class="font-medium">{{ option.name }}</p>
-                            <p class="text-[12px] text-neutral-500">정상가 {{ won(option.regularPrice) }} · 재고 {{ option.stock }}</p>
-                        </div>
-                        <span class="shrink-0 font-bold">{{ option.soldOut ? '품절' : won(option.salePrice ?? option.price) }}</span>
+                <p class="mt-6 text-sm font-bold">옵션 선택</p>
+                <ul class="mt-2 space-y-2">
+                    <li v-for="option in product.options" :key="option.id">
+                        <label
+                            class="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm transition"
+                            :class="[
+                                option.soldOut ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400' : 'cursor-pointer hover:border-neutral-400',
+                                !option.soldOut && optionId === option.id ? 'border-brand ring-1 ring-brand' : (option.soldOut ? '' : 'border-neutral-200'),
+                            ]"
+                        >
+                            <input v-model="optionId" type="radio" :value="option.id" :disabled="option.soldOut" class="h-4 w-4 shrink-0 accent-brand">
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-medium">{{ option.name }}</span>
+                                <span v-if="!option.soldOut && option.stock <= 5" class="mt-0.5 block text-[12px] text-brand">{{ option.stock }}개 남음</span>
+                            </span>
+                            <span v-if="option.soldOut" class="shrink-0 rounded-md bg-neutral-200 px-2 py-0.5 text-[12px] font-bold text-neutral-500">품절</span>
+                            <span v-else class="shrink-0 text-right">
+                                <span v-if="option.regularPrice > (option.salePrice ?? option.price)" class="block text-[12px] text-neutral-400 line-through">{{ won(option.regularPrice) }}</span>
+                                <span class="block font-bold">{{ won(option.salePrice ?? option.price) }}</span>
+                            </span>
                         </label>
                     </li>
                 </ul>
@@ -179,7 +190,7 @@ const buy = () => {
         </main>
 
         <section v-if="!deleted && product.description" class="mx-auto max-w-[860px] px-5 pb-16">
-            <div class="rounded-2xl border border-neutral-200 px-6 py-8 sm:px-8">
+            <div class="overflow-hidden rounded-2xl border border-neutral-200 px-6 py-8 sm:px-8">
                 <h2 class="text-center text-lg font-bold">상품 상세</h2>
                 <div v-if="richDetail" class="product-detail mt-6 text-base" v-html="product.description"></div>
                 <p v-else class="mt-6 whitespace-pre-line text-base leading-7">{{ product.description }}</p>
@@ -247,6 +258,26 @@ const buy = () => {
 <style>
 .product-detail {
     line-height: 1.6;
+    min-width: 0;
+    max-width: 100%;
+    /* 띄어쓰기 없이 길게 이어진 글자도 테두리 안에서 줄바꿈 */
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.product-detail p {
+    min-height: 1.6em;
+}
+.product-detail h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0.6em 0 0.3em;
+}
+.product-detail h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 0.6em 0 0.3em;
 }
 .product-detail [style*="font-size"] {
     line-height: 1.4;
@@ -259,21 +290,144 @@ const buy = () => {
     margin: 8px 0;
 }
 .product-detail div[style*="text-align: center"] > img,
+.product-detail p[style*="text-align: center"] > img,
 .product-detail div[style*="text-align:center"] > img {
     margin-left: auto;
     margin-right: auto;
 }
 .product-detail div[style*="text-align: right"] > img,
+.product-detail p[style*="text-align: right"] > img,
 .product-detail div[style*="text-align:right"] > img {
     margin-left: auto;
     margin-right: 0;
 }
-.product-detail ul {
-    list-style: disc;
-    padding-left: 1.25rem;
-}
+.product-detail ul,
 .product-detail ol {
-    list-style: decimal;
-    padding-left: 1.25rem;
+    list-style: none;
+    padding-left: 0.25rem;
+    counter-reset: item;
 }
+.product-detail li {
+    --n: 16px;
+    --ms: 13.6px;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    counter-increment: item;
+}
+.product-detail li > p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+}
+/* 목록 기호는 항목 첫 글자 구간의 크기에 맞춰 커지되(상한·하한 있음) 그 글자와 같은 기준선에 놓는다. */
+.product-detail li::before {
+    flex: none;
+    box-sizing: border-box;
+    min-width: 1.5rem;
+    text-align: center;
+    font-size: var(--ms);
+    line-height: 1;
+    /* 기호가 글자보다 작을 때 글자 가운데 높이에 오도록 올린다 */
+    transform: translateY(calc((var(--n) - var(--ms)) * -0.17));
+}
+.product-detail ul > li::before {
+    content: "\2022";
+    width: 1.5rem;
+}
+.product-detail ol > li::before {
+    content: counter(item) ".";
+    font-weight: 600;
+}
+.product-detail li:has(> p > span:first-child[style*="font-size: 8px"]) { --n: 8px; --ms: 10px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 9px"]) { --n: 9px; --ms: 10px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 10px"]) { --n: 10px; --ms: 10px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 11px"]) { --n: 11px; --ms: 10px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 12px"]) { --n: 12px; --ms: 10.2px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 13px"]) { --n: 13px; --ms: 11.0px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 14px"]) { --n: 14px; --ms: 11.9px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 15px"]) { --n: 15px; --ms: 12.8px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 16px"]) { --n: 16px; --ms: 13.6px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 17px"]) { --n: 17px; --ms: 14.4px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 18px"]) { --n: 18px; --ms: 15.3px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 19px"]) { --n: 19px; --ms: 16.1px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 20px"]) { --n: 20px; --ms: 17.0px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 21px"]) { --n: 21px; --ms: 17.8px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 22px"]) { --n: 22px; --ms: 18.7px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 23px"]) { --n: 23px; --ms: 19.6px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 24px"]) { --n: 24px; --ms: 20.4px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 25px"]) { --n: 25px; --ms: 21.2px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 26px"]) { --n: 26px; --ms: 22.1px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 27px"]) { --n: 27px; --ms: 22.9px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 28px"]) { --n: 28px; --ms: 23.8px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 29px"]) { --n: 29px; --ms: 24.6px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 30px"]) { --n: 30px; --ms: 25.5px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 31px"]) { --n: 31px; --ms: 26.3px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 32px"]) { --n: 32px; --ms: 27.2px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 33px"]) { --n: 33px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 34px"]) { --n: 34px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 35px"]) { --n: 35px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 36px"]) { --n: 36px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 37px"]) { --n: 37px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 38px"]) { --n: 38px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 39px"]) { --n: 39px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 40px"]) { --n: 40px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 41px"]) { --n: 41px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 42px"]) { --n: 42px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 43px"]) { --n: 43px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 44px"]) { --n: 44px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 45px"]) { --n: 45px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 46px"]) { --n: 46px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 47px"]) { --n: 47px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 48px"]) { --n: 48px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 49px"]) { --n: 49px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 50px"]) { --n: 50px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 51px"]) { --n: 51px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 52px"]) { --n: 52px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 53px"]) { --n: 53px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 54px"]) { --n: 54px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 55px"]) { --n: 55px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 56px"]) { --n: 56px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 57px"]) { --n: 57px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 58px"]) { --n: 58px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 59px"]) { --n: 59px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 60px"]) { --n: 60px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 61px"]) { --n: 61px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 62px"]) { --n: 62px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 63px"]) { --n: 63px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 64px"]) { --n: 64px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 65px"]) { --n: 65px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 66px"]) { --n: 66px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 67px"]) { --n: 67px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 68px"]) { --n: 68px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 69px"]) { --n: 69px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 70px"]) { --n: 70px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 71px"]) { --n: 71px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 72px"]) { --n: 72px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 73px"]) { --n: 73px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 74px"]) { --n: 74px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 75px"]) { --n: 75px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 76px"]) { --n: 76px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 77px"]) { --n: 77px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 78px"]) { --n: 78px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 79px"]) { --n: 79px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 80px"]) { --n: 80px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 81px"]) { --n: 81px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 82px"]) { --n: 82px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 83px"]) { --n: 83px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 84px"]) { --n: 84px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 85px"]) { --n: 85px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 86px"]) { --n: 86px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 87px"]) { --n: 87px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 88px"]) { --n: 88px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 89px"]) { --n: 89px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 90px"]) { --n: 90px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 91px"]) { --n: 91px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 92px"]) { --n: 92px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 93px"]) { --n: 93px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 94px"]) { --n: 94px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 95px"]) { --n: 95px; --ms: 28px; }
+.product-detail li:has(> p > span:first-child[style*="font-size: 96px"]) { --n: 96px; --ms: 28px; }
+
 </style>

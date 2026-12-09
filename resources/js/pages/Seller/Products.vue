@@ -12,6 +12,8 @@ const props = defineProps({
 
 const selected = ref([]);
 const message = ref('');
+// 판매 중인 상품은 실제 상세 페이지로, 아니면 미리보기로 연다.
+const viewUrl = (product) => (product.live ? `/products/${product.id}` : `/seller/products/${product.id}/preview`);
 const won = (value) => `${Number(value).toLocaleString('ko-KR')}원`;
 
 const toggleAll = (event) => {
@@ -73,14 +75,14 @@ const remove = async (id) => {
                                 <input v-model="selected" type="checkbox" :value="product.id">
                             </td>
                             <td class="py-3">
-                                <div class="flex items-center gap-3">
+                                <a :href="viewUrl(product)" target="_blank" rel="noopener" class="group flex items-center gap-3" :title="product.live ? '상세 페이지 보기' : '판매 중이 아니어서 미리보기로 열립니다'">
                                     <img v-if="product.image" :src="product.image" alt="" class="h-12 w-12 rounded-lg object-cover">
                                     <div v-else class="h-12 w-12 rounded-lg bg-neutral-100" />
                                     <div>
-                                        <p class="font-medium">{{ product.name }}</p>
+                                        <p class="font-medium group-hover:text-brand group-hover:underline">{{ product.name }}</p>
                                         <p class="text-[12px] text-neutral-400">{{ product.category || '카테고리 없음' }}</p>
                                     </div>
-                                </div>
+                                </a>
                             </td>
                             <td class="py-3">
                                 <p class="font-bold">{{ won(product.salePrice) }}</p>
@@ -89,7 +91,7 @@ const remove = async (id) => {
                             <td class="py-3">{{ product.stock }}</td>
                             <td class="py-3">{{ product.statusName }}</td>
                             <td class="py-3 text-right">
-                                <a :href="`/seller/products/${product.id}/preview`" class="mr-3 text-neutral-500">미리보기</a>
+                                <a :href="viewUrl(product)" target="_blank" rel="noopener" class="mr-3 text-neutral-500">{{ product.live ? '상세 보기' : '미리보기' }}</a>
                                 <a :href="`/seller/products/${product.id}/edit`" class="mr-3 font-bold text-brand">수정</a>
                                 <button type="button" class="text-neutral-500" @click="remove(product.id)">삭제</button>
                             </td>
