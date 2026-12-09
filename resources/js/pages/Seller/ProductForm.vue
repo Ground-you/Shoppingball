@@ -23,12 +23,25 @@ const form = reactive({
     sale_status: props.product?.sale_status || 'ON_SALE',
 });
 
-const blankSku = () => ({ id: null, option_name: '기본', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: false });
+// 재고가 0인 옵션은 자동으로 품절이 된다. auto_soldout은 "재고 0이라서 자동 체크된 상태"를 뜻한다.
+const stockOf = (sku) => (sku.stock_quantity === '' || sku.stock_quantity === null ? 0 : Number(sku.stock_quantity) || 0);
+const blankSku = () => ({ id: null, option_name: '기본', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
 const skus = ref(
     props.product?.skus?.length
-        ? props.product.skus.map((sku) => ({ ...sku }))
+        ? props.product.skus.map((sku) => ({ ...sku, sold_out: !!sku.sold_out || stockOf(sku) <= 0, auto_soldout: stockOf(sku) <= 0 }))
         : [blankSku()],
 );
+
+const onStockInput = (sku) => {
+    if (stockOf(sku) <= 0) {
+        sku.sold_out = true;
+        sku.auto_soldout = true;
+    } else if (sku.auto_soldout) {
+        // 재고를 채우면 자동으로 걸렸던 품절을 푼다. (직접 체크한 품절은 그대로 둔다)
+        sku.sold_out = false;
+        sku.auto_soldout = false;
+    }
+};
 const existing = ref((props.product?.images || []).map((image) => ({ ...image })));
 const previews = ref([]);
 let previewSeq = 0;
@@ -91,7 +104,7 @@ const removePreview = (key) => {
 };
 
 const addSku = () => {
-    skus.value.push({ id: null, option_name: '', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: false });
+    skus.value.push({ id: null, option_name: '', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
 };
 
 const removeSku = (index) => {
@@ -117,7 +130,7 @@ const buildBody = () => {
         regular_price: sku.regular_price === '' ? 0 : Number(sku.regular_price),
         sale_price: sku.sale_price === '' ? 0 : Number(sku.sale_price),
         stock_quantity: sku.stock_quantity === '' ? 0 : Number(sku.stock_quantity),
-        sold_out: !!sku.sold_out,
+        sold_out: !!sku.sold_out || stockOf(sku) <= 0,
     }))));
 
     const previewIndex = previews.value.findIndex((image) => image.key === mainImage.value);
@@ -184,7 +197,7 @@ const fingerprint = () => JSON.stringify({
         regular_price: Number(sku.regular_price) || 0,
         sale_price: Number(sku.sale_price) || 0,
         stock_quantity: Number(sku.stock_quantity) || 0,
-        sold_out: !!sku.sold_out,
+        sold_out: !!sku.sold_out || stockOf(sku) <= 0,
     })),
     images: existing.value.map((image) => image.id),
     pending: previews.value.map((image) => image.key),
@@ -401,13 +414,14 @@ const submit = async () => {
                         </label>
                         <label class="block text-sm">
                             <span class="mb-1 block text-[12px] font-medium text-neutral-500">재고 (개)</span>
-                            <input v-model="sku.stock_quantity" type="number" min="0" class="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand">
+                            <input v-model="sku.stock_quantity" type="number" min="0" class="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand" @input="onStockInput(sku)">
                         </label>
                     </div>
                     <button type="button" class="mt-2 text-sm font-bold text-brand" @click="clearOptionDiscount(sku)">이 옵션 할인 취소</button>
                     <div class="mt-3 flex items-center justify-between gap-3">
                         <label class="flex items-center gap-2 text-sm text-neutral-600">
-                            <input v-model="sku.sold_out" type="checkbox"> 이 옵션 품절
+                            <input v-model="sku.sold_out" type="checkbox" :disabled="stockOf(sku) <= 0" @change="sku.auto_soldout = false"> 이 옵션 품절
+                            <span v-if="stockOf(sku) <= 0" class="text-[12px] text-neutral-400">(재고 0개는 자동 품절)</span>
                         </label>
                         <div class="flex items-center gap-3">
                             <span v-if="optionDiscount(sku)" class="text-sm font-bold text-brand">{{ optionDiscount(sku).percent }}% · {{ optionDiscount(sku).amount.toLocaleString('ko-KR') }}원 할인</span>

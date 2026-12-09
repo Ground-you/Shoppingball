@@ -42,7 +42,7 @@ class StorefrontProductController extends Controller
                     'name' => $buyer->buyer_name,
                     'nickname' => $buyer->nickname,
                 ] : null,
-                'product' => ProductView::detail($product),
+                'product' => ProductView::detail($product, $buyer?->id),
                 'reviews' => app(ReviewService::class)->forProduct($product, 1, $buyer?->id),
                 'store' => [
                     'name' => $store->store_name,

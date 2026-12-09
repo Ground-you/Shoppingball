@@ -22,6 +22,16 @@ class ProductSku extends Model
         'sort_order',
     ];
 
+    protected static function booted(): void
+    {
+        // 재고가 0이 되면 어떤 경로로 저장하든 자동으로 품절 처리한다.
+        static::saving(function (ProductSku $sku) {
+            if ((int) $sku->stock_quantity <= 0 && $sku->status === 'ON_SALE') {
+                $sku->status = 'SOLD_OUT';
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

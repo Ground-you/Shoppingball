@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import StoreHeader from '../components/StoreHeader.vue';
 
@@ -45,6 +45,22 @@ const shippingFee = computed(() => {
     return props.shipping.fee;
 });
 const total = computed(() => productAmount.value + shippingFee.value);
+// 결제를 시작하기 전에 이 화면을 떠나면(뒤로 가기, 탭 닫기) 잡아 둔 수량을 바로 풀어 준다.
+// 결제창이 열린 뒤에는 토스가 다른 주소로 이동할 수 있으므로 풀지 않고, 결제 성공·실패·취소 때 서버가 푼다.
+let paymentStarted = false;
+const releaseOnLeave = () => {
+    if (paymentStarted) {
+        return;
+    }
+
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+    const body = new FormData();
+    if (token) body.append('_token', token);
+    navigator.sendBeacon?.('/checkout/release', body);
+};
+onMounted(() => window.addEventListener('pagehide', releaseOnLeave));
+onBeforeUnmount(() => window.removeEventListener('pagehide', releaseOnLeave));
+
 const hasSoldOut = computed(() => props.items.some((item) => item.soldOut));
 const widgets = ref(null);
 const widgetReady = ref(false);
@@ -135,12 +151,30 @@ const submit = async () => {
         return;
     }
 
+    // 남은 수량보다 많이 입력했다면 남은 수량으로 맞춘다.
+    let adjusted = false;
+    form.items.forEach((line, index) => {
+        const stock = Number(props.items[index].stock) || 0;
+        const wanted = Math.max(1, Math.floor(Number(line.quantity) || 1));
+        const fixed = stock > 0 ? Math.min(wanted, stock) : wanted;
+        adjusted = adjusted || fixed !== Number(line.quantity);
+        line.quantity = fixed;
+    });
+
+    if (adjusted) {
+        message.value = '남은 수량보다 많이 선택한 상품은 남은 수량으로 맞췄습니다. 금액을 확인한 뒤 다시 결제해 주세요.';
+        return;
+    }
+
     submitting.value = true;
+    let paymentOpened = false;
 
     try {
         const { data } = await axios.post('/checkout', form);
 
         if (props.payment.driver === 'toss') {
+            paymentOpened = true;
+            paymentStarted = true;
             await widgets.value.setAmount({ currency: 'KRW', value: data.amount });
             await widgets.value.requestPayment({
                 orderId: data.orderNumber,
@@ -155,6 +189,16 @@ const submit = async () => {
 
         window.location.href = data.redirect;
     } catch (error) {
+        if (paymentOpened && !error.response) {
+            // 결제창을 닫거나 취소한 경우: 잡아 둔 재고를 바로 풀어 다른 구매자가 살 수 있게 한다.
+            paymentStarted = false;
+            axios.post('/checkout/release').catch(() => {});
+            const cancelled = ['USER_CANCEL', 'PAY_PROCESS_CANCELED', 'PAY_PROCESS_ABORTED'].includes(error.code);
+            message.value = cancelled ? '결제를 취소했습니다.' : (error.message || '결제창을 열지 못했습니다.');
+            submitting.value = false;
+            return;
+        }
+
         const errors = error.response?.data?.errors || {};
         message.value = Object.values(errors)[0]?.[0] || error.response?.data?.message || '주문에 실패했습니다.';
         submitting.value = false;
@@ -176,7 +220,7 @@ const submit = async () => {
                             <p class="font-medium">{{ item.name }}</p>
                             <p class="mt-1 text-sm text-neutral-500">{{ item.option }}</p>
                             <p class="mt-2 font-bold">{{ won(item.unitPrice) }}</p>
-                            <p v-if="item.soldOut" class="mt-1 text-sm text-brand">품절된 상품입니다.</p>
+                            <p v-if="item.soldOut" class="mt-1 text-sm text-brand">{{ item.holding ? '다른 구매자가 결제를 진행 중입니다. 취소되면 다시 구매할 수 있어요.' : '품절된 상품입니다.' }}</p>
                             <label v-else class="mt-2 flex items-center gap-2 text-sm">
                                 <span class="font-medium">수량</span>
                                 <input v-model.number="form.items[index].quantity" type="number" min="1" :max="item.stock" class="h-10 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
@@ -216,7 +260,7 @@ const submit = async () => {
                     <p v-else class="text-sm text-neutral-500">테스트 결제로 바로 결제 완료 처리됩니다. 나중에 토스페이먼츠로 바꿀 수 있습니다.</p>
                     <p v-if="message" class="text-sm text-brand">{{ message }}</p>
                     <button type="submit" class="h-12 w-full rounded-lg bg-brand font-bold text-white disabled:opacity-60" :disabled="submitting || hasSoldOut || !form.address_id || (payment.driver === 'toss' ? !widgetReady : payment.driver !== 'manual')">
-                        {{ hasSoldOut ? '품절 상품 포함' : '결제하기' }}
+                        {{ hasSoldOut ? '구매할 수 없는 상품 포함' : '결제하기' }}
                     </button>
                 </form>
 

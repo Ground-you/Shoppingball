@@ -44,6 +44,7 @@ class InventoryController extends Controller
         ]);
 
         $quantity = (int) ($data['quantity'] ?? 1);
+        $wasEmpty = $sku->stock_quantity < 1;
 
         if ($data['action'] === 'set') {
             if (! $request->exists('quantity')) {
@@ -57,6 +58,15 @@ class InventoryController extends Controller
         } elseif ($data['action'] === 'sold_out') {
             $sku->status = 'SOLD_OUT';
         } elseif ($data['action'] === 'restock') {
+            if ($sku->stock_quantity < 1) {
+                return response()->json(['message' => '재고가 0개라 판매를 다시 시작할 수 없습니다. 재고를 먼저 채워 주세요.'], 422);
+            }
+
+            $sku->status = 'ON_SALE';
+        }
+
+        // 재고가 0이어서 자동으로 품절이 된 옵션에 재고를 채우면 다시 판매중으로 되돌린다.
+        if ($wasEmpty && $sku->stock_quantity > 0 && $sku->status === 'SOLD_OUT' && in_array($data['action'], ['set', 'add'], true)) {
             $sku->status = 'ON_SALE';
         }
 

@@ -22,6 +22,9 @@ use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
+    /** 같은 종류의 요청(취소/교환/환불)을 한 주문에서 거절당할 수 있는 최대 횟수. 이만큼 거절되면 더 접수하지 않는다. */
+    public const MAX_REJECTED_CLAIMS = 2;
+
     public function __construct(private PaymentGateway $gateway) {}
 
     public function driver(): string
@@ -57,6 +60,8 @@ class OrderService
         return DB::transaction(function () use ($buyer, $quantities, $address, $paymentKey, $deferCharge) {
             // 교착 방지를 위해 id 순서대로 잠근다.
             $skus = ProductSku::query()->whereIn('id', array_keys($quantities))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            // 다른 구매자가 결제 진행 중이라 잡아 둔 수량 (내 결제 대기분은 제외)
+            $held = StockReservation::reserved(array_keys($quantities), $buyer->id);
             $store = null;
             $rows = [];
             $productAmount = 0;
@@ -90,8 +95,18 @@ class OrderService
 
                 $store = $itemStore;
 
+                $label = $product->product_name.' '.$sku->option_name;
+
+                if ($sku->stock_quantity < 1) {
+                    throw ValidationException::withMessages(['quantity' => '품절된 상품입니다: '.$label]);
+                }
+
                 if ($sku->stock_quantity < $quantity) {
-                    throw ValidationException::withMessages(['quantity' => '재고가 부족합니다: '.$product->product_name.' '.$sku->option_name]);
+                    throw ValidationException::withMessages(['quantity' => '재고가 부족합니다. (남은 수량 '.$sku->stock_quantity.'개): '.$label]);
+                }
+
+                if (StockReservation::available($sku, $held) < $quantity) {
+                    throw ValidationException::withMessages(['quantity' => '다른 구매자가 결제를 진행 중입니다. 잠시 후 다시 시도해 주세요: '.$label]);
                 }
 
                 $unit = ProductView::skuSale($product, $sku);
@@ -137,6 +152,9 @@ class OrderService
             ];
 
             if ($deferCharge) {
+                // 결제창이 열려 있는 동안(마감 시각까지) 이 상품들의 재고를 계속 잡아 둔다.
+                StockReservation::touch($buyer->id, $quantities);
+
                 // 같은 상품 구성의 결제대기 주문이 있으면 새로 만들지 않고 갱신한다.
                 $pending = Order::query()
                     ->with('items')
@@ -195,6 +213,7 @@ class OrderService
             }
 
             $this->clearCart($buyer->id, $skuIds);
+            StockReservation::release($buyer->id);
 
             return $order;
         });
@@ -276,6 +295,9 @@ class OrderService
                 $locked->order_status = 'PAID';
                 $locked->save();
 
+                // 결제가 끝났으니 잡아 둔 재고는 풀고(실제 재고는 위에서 줄였다)
+                StockReservation::release((int) $locked->buyer_id);
+
                 $this->clearCart((int) $locked->buyer_id, $locked->items->pluck('product_sku_id')->all());
 
                 Payment::query()->create([
@@ -301,6 +323,12 @@ class OrderService
         return $order->fresh();
     }
 
+    /** 결제를 취소했거나 결제 화면을 떠났을 때 이 구매자가 잡아 둔 재고를 풀어 다시 구매할 수 있게 한다. */
+    public function releaseHolds(Buyer $buyer): void
+    {
+        StockReservation::release($buyer->id);
+    }
+
     public function requestCancel(Buyer $buyer, Order $order, string $reason): void
     {
         DB::transaction(function () use ($buyer, $order, $reason) {
@@ -312,6 +340,7 @@ class OrderService
 
             $this->guardRefunded($order);
             $this->guardOpenClaim($order);
+            $this->guardRejectLimit($order, 'CANCEL');
 
             $claim = OrderClaim::query()->create([
                 'claim_number' => $this->number('M'),
@@ -344,6 +373,7 @@ class OrderService
 
             $this->guardRefunded($order);
             $this->guardOpenClaim($order);
+            $this->guardRejectLimit($order, 'EXCHANGE');
             $item = $order->items->firstWhere('id', $itemId);
 
             if (! $item) {
@@ -396,6 +426,7 @@ class OrderService
 
             $this->guardRefunded($order);
             $this->guardOpenClaim($order);
+            $this->guardRejectLimit($order, 'RETURN');
 
             $claim = OrderClaim::query()->create([
                 'claim_number' => $this->number('M'),
@@ -659,9 +690,9 @@ class OrderService
                 'paymentStatus' => StatusLabel::name('payment', $payment?->payment_status),
                 'refundAmount' => ProductView::money($refundAmount),
                 'finalPaymentAmount' => ProductView::money($order->final_payment_amount),
-                'canCancel' => in_array($code, ['PAID', 'ACCEPTED', 'PREPARING'], true) && ! $open && ! $refunded,
-                'canExchange' => ! in_array($code, ['CANCELED', 'PENDING_PAYMENT'], true) && ! $open && ! $refunded,
-                'canReturn' => in_array($code, ['DELIVERED', 'CONFIRMED'], true) && ! $open && ! $refunded,
+                'canCancel' => in_array($code, ['PAID', 'ACCEPTED', 'PREPARING'], true) && ! $open && ! $refunded && ! $this->claimLimitReached($order, 'CANCEL'),
+                'canExchange' => ! in_array($code, ['CANCELED', 'PENDING_PAYMENT'], true) && ! $open && ! $refunded && ! $this->claimLimitReached($order, 'EXCHANGE'),
+                'canReturn' => in_array($code, ['DELIVERED', 'CONFIRMED'], true) && ! $open && ! $refunded && ! $this->claimLimitReached($order, 'RETURN'),
                 'canDelete' => in_array($code, ['CANCELED', 'DELIVERED', 'CONFIRMED'], true),
                 'tracking' => [
                     'shipped' => in_array($code, ['SHIPPING', 'DELIVERED'], true),
@@ -748,7 +779,13 @@ class OrderService
         if ($latest->claim_status === 'REJECTED') {
             $reason = trim((string) $latest->reject_reason);
 
-            return $reason !== '' ? $name.' 요청이 거절되었습니다. 사유: '.$reason : $name.' 요청이 거절되었습니다.';
+            $note = $reason !== '' ? $name.' 요청이 거절되었습니다. 사유: '.$reason : $name.' 요청이 거절되었습니다.';
+
+            if ($this->claimLimitReached($order, $latest->claim_type)) {
+                $note .= ' '.$name.' 요청이 '.self::MAX_REJECTED_CLAIMS.'회 거절되어 더 이상 접수할 수 없습니다. 판매자에게 직접 문의해 주세요.';
+            }
+
+            return $note;
         }
 
         if ($latest->claim_status === 'REQUESTED') {
@@ -1177,6 +1214,30 @@ class OrderService
     {
         if ($this->isRefunded($order)) {
             throw ValidationException::withMessages(['order' => '이미 환불이 완료된 주문입니다.']);
+        }
+    }
+
+    private function claimLimitReached(Order $order, string $type): bool
+    {
+        $order->loadMissing('claims');
+
+        return $order->claims
+            ->filter(fn ($claim) => $claim->claim_type === $type && $claim->claim_status === 'REJECTED')
+            ->count() >= self::MAX_REJECTED_CLAIMS;
+    }
+
+    private function guardRejectLimit(Order $order, string $type): void
+    {
+        if ($this->claimLimitReached($order, $type)) {
+            $name = match ($type) {
+                'CANCEL' => '취소',
+                'RETURN' => '환불',
+                default => '교환',
+            };
+
+            throw ValidationException::withMessages([
+                'order' => $name.' 요청이 '.self::MAX_REJECTED_CLAIMS.'회 거절되어 더 이상 접수할 수 없습니다. 판매자에게 직접 문의해 주세요.',
+            ]);
         }
     }
 

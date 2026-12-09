@@ -61,8 +61,10 @@ class ProductView
         ];
     }
 
-    public static function detail(Product $product): array
+    public static function detail(Product $product, ?int $exceptBuyerId = null): array
     {
+        // 다른 구매자가 결제 진행 중이라 잡혀 있는 수량은 살 수 없는 것으로 보여 준다.
+        $held = StockReservation::reserved($product->skus->pluck('id')->all(), $exceptBuyerId);
         $regular = self::money($product->regular_price);
         $sale = self::money($product->sale_price);
         $images = $product->images
@@ -87,9 +89,12 @@ class ProductView
             'statusName' => StatusLabel::name('sale', $product->sale_status),
             'statusCode' => $product->sale_status,
             'images' => $images,
-            'options' => $product->skus->map(function ($sku) use ($product) {
+            'options' => $product->skus->map(function ($sku) use ($product, $held) {
                 $regular = self::skuRegular($product, $sku);
                 $optionSale = self::skuSale($product, $sku);
+
+                $available = StockReservation::available($sku, $held);
+                $onSale = $sku->status === 'ON_SALE';
 
                 return [
                     'id' => $sku->id,
@@ -98,8 +103,10 @@ class ProductView
                     'salePrice' => $optionSale,
                     'price' => $optionSale,
                     'discount' => self::discount($regular, $optionSale),
-                    'stock' => $sku->stock_quantity,
-                    'soldOut' => $sku->status !== 'ON_SALE',
+                    'stock' => $available,
+                    'soldOut' => ! $onSale || $available < 1,
+                    // 재고는 있지만 다른 구매자가 결제를 진행 중인 경우
+                    'holding' => $onSale && $sku->stock_quantity > 0 && $available < 1,
                 ];
             })->values()->all(),
         ];

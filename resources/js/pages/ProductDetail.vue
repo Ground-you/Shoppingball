@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import axios from 'axios';
 import StoreHeader from '../components/StoreHeader.vue';
 import ReviewStars from '../components/ReviewStars.vue';
@@ -24,6 +24,14 @@ const selected = computed(() => props.product?.options?.find((option) => String(
 const salePrice = computed(() => selected.value?.salePrice ?? selected.value?.price ?? props.product?.salePrice ?? 0);
 const regularPrice = computed(() => selected.value?.regularPrice ?? props.product?.regularPrice ?? 0);
 const discount = computed(() => selected.value?.discount ?? 0);
+// 선택한 옵션의 남은 수량(결제 진행 중인 다른 구매자의 수량은 제외)을 넘게 고를 수 없다.
+const maxQuantity = computed(() => (selected.value && !selected.value.soldOut ? Math.max(0, Math.min(99, Number(selected.value.stock) || 0)) : 0));
+const canBuy = computed(() => maxQuantity.value > 0);
+const clampQuantity = () => {
+    const value = Math.floor(Number(quantity.value) || 1);
+    quantity.value = Math.max(1, Math.min(value, Math.max(maxQuantity.value, 1)));
+};
+watch([optionId, maxQuantity], clampQuantity);
 const richDetail = computed(() => String(props.product?.description || '').includes('<'));
 
 const reviewList = ref(props.reviews?.items ? [...props.reviews.items] : []);
@@ -58,9 +66,11 @@ const cartError = ref(false);
 const adding = ref(false);
 
 const addToCart = async () => {
-    if (props.preview || !optionId.value) {
+    if (props.preview || !optionId.value || !canBuy.value) {
         return;
     }
+
+    clampQuantity();
 
     if (!props.buyer) {
         window.location.href = '/login';
@@ -84,13 +94,30 @@ const addToCart = async () => {
     }
 };
 
-const buy = () => {
-    if (props.preview || !optionId.value) {
+const buy = async () => {
+    if (props.preview || !optionId.value || !canBuy.value || adding.value) {
         return;
     }
 
-    const target = `/checkout?sku=${optionId.value}&quantity=${quantity.value}`;
-    window.location.href = props.buyer ? target : '/login';
+    if (!props.buyer) {
+        window.location.href = '/login';
+        return;
+    }
+
+    clampQuantity();
+    cartMessage.value = '';
+    adding.value = true;
+
+    try {
+        // 구매하기를 누르는 순간 수량을 잡아 둔다. 다른 구매자가 먼저 결제 중이면 여기서 안내하고 멈춘다.
+        await axios.post('/checkout/reserve', { items: [{ sku_id: optionId.value, quantity: quantity.value }] });
+        window.location.href = `/checkout?sku=${optionId.value}&quantity=${quantity.value}`;
+    } catch (error) {
+        const errors = error.response?.data?.errors || {};
+        cartError.value = true;
+        cartMessage.value = Object.values(errors)[0]?.[0] || error.response?.data?.message || '지금은 구매할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+        adding.value = false;
+    }
 };
 </script>
 
@@ -164,6 +191,7 @@ const buy = () => {
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate font-medium">{{ option.name }}</span>
                                 <span v-if="!option.soldOut && option.stock <= 5" class="mt-0.5 block text-[12px] text-brand">{{ option.stock }}개 남음</span>
+                                <span v-else-if="option.holding" class="mt-0.5 block text-[12px] text-neutral-500">다른 구매자가 결제 중이에요. 취소되면 다시 구매할 수 있어요.</span>
                             </span>
                             <span v-if="option.soldOut" class="shrink-0 rounded-md bg-neutral-200 px-2 py-0.5 text-[12px] font-bold text-neutral-500">품절</span>
                             <span v-else class="shrink-0 text-right">
@@ -175,9 +203,9 @@ const buy = () => {
                 </ul>
 
                 <div class="mt-4 flex gap-2">
-                    <input v-model.number="quantity" type="number" min="1" class="h-12 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
-                    <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:opacity-60" :disabled="adding" @click="addToCart">장바구니</button>
-                    <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white" @click="buy">구매하기</button>
+                    <input v-model.number="quantity" type="number" min="1" :max="Math.max(maxQuantity, 1)" :disabled="!canBuy" class="h-12 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand disabled:bg-neutral-100 disabled:text-neutral-400" @change="clampQuantity" @blur="clampQuantity">
+                    <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:cursor-not-allowed disabled:opacity-40" :disabled="adding || !canBuy" @click="addToCart">장바구니</button>
+                    <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white disabled:cursor-not-allowed disabled:bg-neutral-300" :disabled="!canBuy" @click="buy">{{ canBuy ? '구매하기' : '품절' }}</button>
                 </div>
                 <p v-if="cartMessage" class="mt-2 text-sm" :class="cartError ? 'text-brand' : 'text-neutral-600'" role="status">
                     {{ cartMessage }}

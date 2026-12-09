@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
 use App\Support\BuyerInput;
+use App\Support\OpenOrders;
 use App\Support\SellerContext;
 use App\Support\SellerInput;
 use App\Support\SellerPage;
@@ -133,6 +134,14 @@ class AccountController extends Controller
 
         if (! Hash::check($data['password'], $member->password_hash)) {
             return response()->json(['message' => '비밀번호가 올바르지 않습니다.'], 422);
+        }
+
+        $open = OpenOrders::forStore($seller->stores()->pluck('id')->all());
+
+        if ($open > 0) {
+            return response()->json([
+                'message' => "아직 처리가 끝나지 않은 주문이 {$open}건 있어 탈퇴할 수 없습니다. 모든 주문(배송·취소·교환·환불 요청)을 처리한 뒤 다시 시도해 주세요.",
+            ], 422);
         }
 
         $seller->forceFill([

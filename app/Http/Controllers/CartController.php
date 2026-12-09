@@ -6,6 +6,7 @@ use App\Models\Buyer;
 use App\Models\CartItem;
 use App\Models\ProductSku;
 use App\Support\ProductView;
+use App\Support\StockReservation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +27,8 @@ class CartController extends Controller
             ->get();
 
         $groups = [];
+        // 다른 구매자가 결제 진행 중이라 잡혀 있는 수량
+        $held = StockReservation::reserved($items->pluck('product_sku_id')->all(), $buyer->id);
 
         foreach ($items as $item) {
             $sku = $item->sku;
@@ -52,7 +55,8 @@ class CartController extends Controller
                 ];
             }
 
-            $available = $this->purchasable($sku);
+            $remaining = StockReservation::available($sku, $held);
+            $available = $this->purchasable($sku, $remaining);
 
             $groups[$key]['items'][] = [
                 'id' => $item->id,
@@ -63,9 +67,9 @@ class CartController extends Controller
                 'image' => ($product->images->firstWhere('is_main', true) ?? $product->images->first())?->image_url,
                 'unitPrice' => ProductView::skuSale($product, $sku),
                 'quantity' => $item->quantity,
-                'stock' => $sku->stock_quantity,
+                'stock' => $remaining,
                 'available' => $available,
-                'unavailableReason' => $available ? null : $this->unavailableReason($sku),
+                'unavailableReason' => $available ? null : $this->unavailableReason($sku, $remaining),
             ];
         }
 
@@ -105,15 +109,17 @@ class CartController extends Controller
 
         $sku = ProductSku::query()->with('product.store.seller')->find($data['sku_id']);
 
-        if (! $sku || ! $this->purchasable($sku)) {
-            throw ValidationException::withMessages(['sku_id' => '지금 담을 수 없는 상품입니다.']);
+        $remaining = $sku ? StockReservation::available($sku, StockReservation::reserved([$sku->id], $buyer->id)) : 0;
+
+        if (! $sku || ! $this->purchasable($sku, $remaining)) {
+            throw ValidationException::withMessages(['sku_id' => $sku ? '지금 담을 수 없는 상품입니다. ('.$this->unavailableReason($sku, $remaining).')' : '지금 담을 수 없는 상품입니다.']);
         }
 
         $item = CartItem::query()->firstOrNew(['buyer_id' => $buyer->id, 'product_sku_id' => $sku->id]);
         $quantity = ($item->exists ? $item->quantity : 0) + (int) $data['quantity'];
 
-        if ($quantity > $sku->stock_quantity) {
-            throw ValidationException::withMessages(['quantity' => "재고가 부족합니다. (재고 {$sku->stock_quantity}개, 장바구니 ".($item->exists ? $item->quantity : 0).'개)']);
+        if ($quantity > $remaining) {
+            throw ValidationException::withMessages(['quantity' => "재고가 부족합니다. (남은 수량 {$remaining}개, 장바구니 ".($item->exists ? $item->quantity : 0).'개)']);
         }
 
         $item->quantity = min($quantity, self::MAX_QUANTITY);
@@ -137,9 +143,10 @@ class CartController extends Controller
         ]);
 
         $sku = $cartItem->sku;
+        $remaining = $sku ? StockReservation::available($sku, StockReservation::reserved([$sku->id], $buyer->id)) : 0;
 
-        if ($sku && $data['quantity'] > $sku->stock_quantity) {
-            throw ValidationException::withMessages(['quantity' => "재고가 부족합니다. (재고 {$sku->stock_quantity}개)"]);
+        if ($sku && $data['quantity'] > $remaining) {
+            throw ValidationException::withMessages(['quantity' => "재고가 부족합니다. (남은 수량 {$remaining}개)"]);
         }
 
         $cartItem->update(['quantity' => (int) $data['quantity']]);
@@ -157,7 +164,7 @@ class CartController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    private function purchasable(ProductSku $sku): bool
+    private function purchasable(ProductSku $sku, int $remaining): bool
     {
         $sku->loadMissing('product.store.seller');
         $product = $sku->product;
@@ -170,13 +177,17 @@ class CartController extends Controller
             && $product->approval_status === 'APPROVED'
             && $store->operation_status === 'OPEN'
             && $sku->status === 'ON_SALE'
-            && $sku->stock_quantity > 0;
+            && $remaining > 0;
     }
 
-    private function unavailableReason(ProductSku $sku): string
+    private function unavailableReason(ProductSku $sku, int $remaining): string
     {
         if ($sku->status === 'SOLD_OUT' || $sku->stock_quantity < 1) {
             return '품절';
+        }
+
+        if ($sku->status === 'ON_SALE' && $remaining < 1) {
+            return '결제 진행 중';
         }
 
         return '판매 중단';

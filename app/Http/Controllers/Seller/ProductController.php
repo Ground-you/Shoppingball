@@ -8,12 +8,13 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductSku;
+use App\Support\OpenOrders;
 use App\Support\ProductHtml;
 use App\Support\ProductView;
-use App\Support\StatusLabel;
 use App\Support\PublicUpload;
 use App\Support\SellerContext;
 use App\Support\SellerPage;
+use App\Support\StatusLabel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -119,7 +120,16 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
-        $this->own($product)->delete();
+        $product = $this->own($product);
+        $open = OpenOrders::forProduct($product);
+
+        if ($open > 0) {
+            return response()->json([
+                'message' => "아직 처리가 끝나지 않은 주문이 {$open}건 있어 삭제할 수 없습니다. 주문을 모두 처리한 뒤 삭제하거나, 판매 중지로 바꿔 주세요.",
+            ], 422);
+        }
+
+        $product->delete();
 
         return response()->json(['message' => '상품을 삭제했습니다.']);
     }
