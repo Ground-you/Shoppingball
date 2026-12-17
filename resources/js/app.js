@@ -28,6 +28,7 @@ import SellerReviews from './pages/Seller/Reviews.vue';
 import SellerSettlement from './pages/Seller/Settlement.vue';
 import SellerStats from './pages/Seller/Stats.vue';
 import SellerStaff from './pages/Seller/Staff.vue';
+import adminPages from './adminPages';
 
 const pages = {
     Home,
@@ -56,6 +57,7 @@ const pages = {
     SellerSettlement,
     SellerStats,
     SellerStaff,
+    ...adminPages,
 };
 
 const root = document.getElementById('app');
