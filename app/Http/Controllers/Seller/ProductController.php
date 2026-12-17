@@ -27,6 +27,9 @@ class ProductController extends Controller
     /** 정상가(원가)의 최소 금액. 할인 판매가는 0원까지 입력할 수 있다. */
     private const MIN_REGULAR_PRICE = 500;
 
+    /** 토스 카드 결제는 100원 이상만 가능하므로, 0원(결제 없이 주문)이 아니면 이 금액 이상이어야 한다. */
+    private const MIN_PAID_SALE_PRICE = 100;
+
     public function index()
     {
         $store = SellerContext::store();
@@ -305,6 +308,12 @@ class ProductController extends Controller
         ]);
 
         foreach ($data['skus'] as $index => $row) {
+            $sale = (float) $row['sale_price'];
+            if ($sale > 0 && $sale < self::MIN_PAID_SALE_PRICE) {
+                throw ValidationException::withMessages([
+                    "skus.$index.sale_price" => '할인가는 0원이거나 '.number_format(self::MIN_PAID_SALE_PRICE).'원 이상이어야 합니다. (카드 결제는 100원 미만을 받지 않습니다.)',
+                ]);
+            }
             if ((float) $row['sale_price'] > (float) $row['regular_price']) {
                 throw ValidationException::withMessages([
                     "skus.$index.sale_price" => '옵션 판매가는 그 옵션의 정상가보다 클 수 없습니다.',
