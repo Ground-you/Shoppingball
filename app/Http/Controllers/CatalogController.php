@@ -54,7 +54,7 @@ class CatalogController extends Controller
             'price_desc' => $query->orderByDesc('sale_price'),
             'rating' => $query->orderByDesc('rating')->orderByDesc('review_count'),
             'popular' => $query->orderByDesc(DB::raw('(select count(*) from order_items oi inner join product_skus ps on ps.id = oi.product_sku_id where ps.product_id = products.id)')),
-            default => $query->latest(),
+            default => $query->orderByDesc('display_order')->latest(),
         };
 
         return view('app', [

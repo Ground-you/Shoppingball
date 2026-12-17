@@ -6,7 +6,9 @@ use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\LogController;
+use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\SellerController;
 use App\Http\Controllers\PublicContentController;
 use Illuminate\Support\Facades\Route;
@@ -83,5 +85,26 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/contents/terms/{term}/delete', [ContentController::class, 'destroyTerm']);
         Route::post('/contents/images', [ContentController::class, 'storeImage']);
         Route::post('/contents/images/{image}/delete', [ContentController::class, 'destroyImage']);
+    });
+
+    Route::middleware('admin.auth:catalog')->group(function () {
+        Route::get('/products', [ProductController::class, 'index'])->name('products');
+        Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+        Route::post('/products/bulk', [ProductController::class, 'bulk'])->name('products.bulk');
+        Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
+        Route::post('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+        Route::post('/products/{product}/approve', [ProductController::class, 'approve']);
+        Route::post('/products/{product}/reject', [ProductController::class, 'reject']);
+        Route::post('/products/{product}/stop', [ProductController::class, 'stop']);
+        Route::post('/products/{product}/resume', [ProductController::class, 'resume']);
+        Route::post('/products/{product}/hide', [ProductController::class, 'hide']);
+        Route::post('/products/{product}/show', [ProductController::class, 'unhide']);
+        Route::post('/products/{product}/order', [ProductController::class, 'order']);
+        Route::post('/products/{product}/delete', [ProductController::class, 'destroy']);
+
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory');
+        Route::get('/inventory/export', [InventoryController::class, 'export'])->name('inventory.export');
+        Route::get('/inventory/{sku}', [InventoryController::class, 'history'])->name('inventory.history');
+        Route::post('/inventory/{sku}', [InventoryController::class, 'update'])->name('inventory.update');
     });
 });
