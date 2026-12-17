@@ -169,6 +169,7 @@ class ReviewService
         $paginator = Review::query()
             ->with(['buyer', 'orderItem'])
             ->where('product_id', $product->id)
+            ->whereNull('hidden_at')
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', max(1, $page));
 
@@ -267,6 +268,7 @@ class ReviewService
     {
         $stats = Review::query()
             ->where('product_id', $productId)
+            ->whereNull('hidden_at')
             ->selectRaw('COUNT(*) as review_count, COALESCE(AVG(rating), 0) as average')
             ->first();
 

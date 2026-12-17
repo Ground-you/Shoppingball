@@ -3,16 +3,20 @@
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\BuyerController;
 use App\Http\Controllers\Admin\ClaimController;
 use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EventController;
+use App\Http\Controllers\Admin\InquiryController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\Admin\SellerController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\ShipmentController;
@@ -157,5 +161,32 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/coupons/{coupon}/stop', [CouponController::class, 'stop']);
         Route::post('/coupons/{coupon}/resume', [CouponController::class, 'resume']);
         Route::post('/coupons/{coupon}/delete', [CouponController::class, 'destroy']);
+    });
+    Route::middleware('admin.auth:community')->group(function () {
+        Route::get('/buyers', [BuyerController::class, 'index'])->name('buyers');
+        Route::get('/buyers/export', [BuyerController::class, 'export']);
+        Route::get('/buyers/{buyer}', [BuyerController::class, 'show'])->name('buyers.show');
+        Route::post('/buyers/{buyer}/suspend', [BuyerController::class, 'suspend']);
+        Route::post('/buyers/{buyer}/dormant', [BuyerController::class, 'dormant']);
+        Route::post('/buyers/{buyer}/restore', [BuyerController::class, 'restore']);
+        Route::post('/buyers/{buyer}/withdraw', [BuyerController::class, 'withdraw']);
+        Route::post('/buyers/{buyer}/notice', [BuyerController::class, 'notice']);
+        Route::post('/buyers/{buyer}/memo', [BuyerController::class, 'memo']);
+
+        Route::get('/reviews', [ReviewModerationController::class, 'index'])->name('reviews');
+        Route::post('/reviews/{review}/hide', [ReviewModerationController::class, 'hide']);
+        Route::post('/reviews/{review}/show', [ReviewModerationController::class, 'show']);
+        Route::post('/reviews/{review}/delete', [ReviewModerationController::class, 'destroy']);
+        Route::post('/reviews/{review}/reply', [ReviewModerationController::class, 'reply']);
+
+        Route::get('/inquiries', [InquiryController::class, 'index'])->name('inquiries');
+        Route::post('/inquiries', [InquiryController::class, 'store']);
+        Route::post('/inquiries/{inquiry}/answer', [InquiryController::class, 'answer']);
+        Route::post('/inquiries/{inquiry}/close', [InquiryController::class, 'close']);
+
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports');
+        Route::post('/reports', [ReportController::class, 'store']);
+        Route::post('/reports/{report}/resolve', [ReportController::class, 'resolve']);
+        Route::post('/reports/{report}/dismiss', [ReportController::class, 'dismiss']);
     });
 });
