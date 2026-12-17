@@ -90,7 +90,7 @@ const pickFile = (name, event) => {
                 <p v-if="message" class="mt-3 text-sm text-brand">{{ message }}</p>
 
                 <div class="mt-4 space-y-3">
-                    <label v-for="field in action.fields || []" :key="field.name" class="block">
+                    <label v-for="field in action.fields || []" v-show="field.type !== 'hidden'" :key="field.name" class="block">
                         <span v-if="field.type !== 'checkbox'" class="mb-1 block text-[12px] text-neutral-500">{{ field.label }}</span>
                         <textarea v-if="field.type === 'textarea'" v-model="values[field.name]" rows="4" class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-brand" :required="field.required" :placeholder="field.placeholder" />
                         <select v-else-if="field.type === 'select'" v-model="values[field.name]" class="h-10 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">

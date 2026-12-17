@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\LogController;
+use App\Http\Controllers\Admin\SellerController;
 use Illuminate\Support\Facades\Route;
 
 // 관리자 화면 라우트. bootstrap/app.php 에서 /admin 으로 불러온다.
@@ -30,5 +31,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/accounts/{account}/delete', [AccountController::class, 'destroy'])->name('accounts.destroy');
         Route::get('/logs', [LogController::class, 'index'])->name('logs');
         Route::get('/logs/export', [LogController::class, 'export'])->name('logs.export');
+    });
+
+    Route::middleware('admin.auth:sellers')->group(function () {
+        Route::get('/sellers', [SellerController::class, 'index'])->name('sellers');
+        Route::post('/sellers/notice', [SellerController::class, 'sendNotice'])->name('sellers.notice');
+        Route::get('/sellers/{seller}', [SellerController::class, 'show'])->name('sellers.show');
+        Route::post('/sellers/{seller}/approve', [SellerController::class, 'approve'])->name('sellers.approve');
+        Route::post('/sellers/{seller}/reject', [SellerController::class, 'reject'])->name('sellers.reject');
+        Route::post('/sellers/{seller}/suspend', [SellerController::class, 'suspend'])->name('sellers.suspend');
+        Route::post('/sellers/{seller}/restore', [SellerController::class, 'restore'])->name('sellers.restore');
+        Route::post('/sellers/{seller}/stop-sales', [SellerController::class, 'stopSales'])->name('sellers.stop-sales');
+        Route::post('/sellers/{seller}/resume-sales', [SellerController::class, 'resumeSales'])->name('sellers.resume-sales');
+        Route::post('/sellers/{seller}/terminate', [SellerController::class, 'terminate'])->name('sellers.terminate');
     });
 });
