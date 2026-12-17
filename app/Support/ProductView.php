@@ -17,16 +17,39 @@ class ProductView
 
     public static function skuSale(Product $product, mixed $sku): int
     {
-        if ($sku->sale_price !== null) {
-            return self::money($sku->sale_price);
+        $sale = $sku->sale_price !== null
+            ? self::money($sku->sale_price)
+            : self::money($product->sale_price) + self::money($sku->additional_price);
+
+        if (! self::discountActive($product)) {
+            return self::skuRegular($product, $sku);
         }
 
-        return self::money($product->sale_price) + self::money($sku->additional_price);
+        return $sale;
     }
 
     public static function money(mixed $value): int
     {
         return (int) round((float) $value);
+    }
+
+    public static function discountActive(Product $product): bool
+    {
+        if ($product->discount_starts_at === null && $product->discount_ends_at === null) {
+            return true;
+        }
+
+        $now = now();
+
+        if ($product->discount_starts_at && $now->lt($product->discount_starts_at)) {
+            return false;
+        }
+
+        if ($product->discount_ends_at && $now->gt($product->discount_ends_at)) {
+            return false;
+        }
+
+        return true;
     }
 
     public static function discount(int $regular, int $sale): int

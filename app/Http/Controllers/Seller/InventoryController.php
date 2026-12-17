@@ -27,6 +27,23 @@ class InventoryController extends Controller
         return SellerPage::render('SellerInventory', [
             'section' => 'inventory',
             'rows' => $rows,
+            'history' => \Illuminate\Support\Facades\DB::table('stock_histories')
+                ->join('product_skus', 'product_skus.id', '=', 'stock_histories.product_sku_id')
+                ->join('products', 'products.id', '=', 'product_skus.product_id')
+                ->where('products.store_id', $store->id)
+                ->orderByDesc('stock_histories.id')
+                ->limit(20)
+                ->get(['products.product_name as product', 'product_skus.option_name as option', 'stock_histories.change_quantity as change', 'stock_histories.balance', 'stock_histories.reason', 'stock_histories.created_at as at'])
+                ->map(fn ($row) => [
+                    'product' => $row->product,
+                    'option' => $row->option,
+                    'change' => (int) $row->change,
+                    'balance' => (int) $row->balance,
+                    'reason' => $row->reason,
+                    'at' => \Illuminate\Support\Carbon::parse($row->at)->format('m-d H:i'),
+                ])
+                ->all(),
+            'low' => collect($rows)->filter(fn ($row) => $row['low'])->count(),
         ]);
     }
 
@@ -44,6 +61,7 @@ class InventoryController extends Controller
         ]);
 
         $quantity = (int) ($data['quantity'] ?? 1);
+        $before = (int) $sku->stock_quantity;
         $wasEmpty = $sku->stock_quantity < 1;
 
         if ($data['action'] === 'set') {
@@ -71,6 +89,7 @@ class InventoryController extends Controller
         }
 
         $sku->save();
+        \App\Support\StockLedger::write($sku, $before, '판매자 재고 수정', \App\Support\SellerContext::member()->id);
 
         return response()->json(['sku' => $this->present($sku)]);
     }

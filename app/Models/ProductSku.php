@@ -14,6 +14,8 @@ class ProductSku extends Model
         'product_id',
         'sku_code',
         'option_name',
+        'option_group',
+        'image_url',
         'additional_price',
         'regular_price',
         'sale_price',

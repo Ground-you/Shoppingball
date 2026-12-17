@@ -18,6 +18,9 @@ use App\Http\Controllers\Seller\InventoryController;
 use App\Http\Controllers\Seller\OrderController as SellerOrderController;
 use App\Http\Controllers\Seller\ProductController as SellerProductController;
 use App\Http\Controllers\Seller\ReviewController as SellerReviewController;
+use App\Http\Controllers\Seller\SettlementController;
+use App\Http\Controllers\Seller\StaffController;
+use App\Http\Controllers\Seller\StatsController;
 use App\Http\Controllers\Seller\StoreController;
 use App\Http\Controllers\StorefrontProductController;
 use Illuminate\Support\Facades\Route;
@@ -132,6 +135,11 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::delete('/reviews/{review}/reply', [SellerReviewController::class, 'destroyReply'])->name('reviews.reply.destroy');
 
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory');
+        Route::get('/settlement', [SettlementController::class, 'index'])->name('settlement.index');
+        Route::get('/stats', [StatsController::class, 'index'])->name('stats');
+        Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+        Route::patch('/staff/{member}', [StaffController::class, 'update'])->name('staff.update');
         Route::patch('/inventory/{sku}', [InventoryController::class, 'update'])->name('inventory.update');
     });
 });
