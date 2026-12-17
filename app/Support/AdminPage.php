@@ -99,4 +99,9 @@ class AdminPage
             $query->where($column, '<=', $to.' 23:59:59');
         }
     }
+
+    public static function claimType(?string $type): string
+    {
+        return ['CANCEL' => '취소', 'RETURN' => '반품·환불', 'EXCHANGE' => '교환'][$type] ?? (string) $type;
+    }
 }
