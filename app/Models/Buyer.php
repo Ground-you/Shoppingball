@@ -16,6 +16,8 @@ class Buyer extends Authenticatable
         'nickname',
         'email',
         'phone',
+        'profile_image_url',
+        'birth_date',
         'marketing_consent',
         'status',
         'last_login_at',
@@ -31,6 +33,8 @@ class Buyer extends Authenticatable
             'password_hash' => 'hashed',
             'marketing_consent' => 'boolean',
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
+            'birth_date' => 'date',
             'last_login_at' => 'datetime',
         ];
     }

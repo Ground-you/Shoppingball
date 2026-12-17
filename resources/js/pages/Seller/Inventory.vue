@@ -8,6 +8,8 @@ const props = defineProps({
     account: { type: Object, required: true },
     section: { type: String, default: 'inventory' },
     rows: { type: Array, default: () => [] },
+    history: { type: Array, default: () => [] },
+    low: { type: Number, default: 0 },
 });
 
 const items = ref(props.rows.map((row) => ({ ...row, draft: row.stock })));
@@ -75,6 +77,14 @@ const apply = async (row, action) => {
                     </tbody>
                 </table>
             </div>
+        </section>
+        <section class="mt-4 rounded-2xl border border-neutral-200 bg-white p-6">
+            <h2 class="font-bold">재고 변경 이력</h2>
+            <p v-if="low" class="mt-2 text-sm text-brand">재고가 5개 이하인 옵션이 {{ low }}개 있습니다.</p>
+            <p v-if="!history.length" class="mt-3 text-sm text-neutral-500">아직 변경 기록이 없습니다.</p>
+            <p v-for="row in history" :key="row.at + row.product + row.option" class="mt-2 text-sm text-neutral-600">
+                {{ row.at }} · {{ row.product }} {{ row.option }} · {{ row.change > 0 ? '+' : '' }}{{ row.change }} → {{ row.balance }} · {{ row.reason }}
+            </p>
         </section>
     </SellerShell>
 </template>

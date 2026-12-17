@@ -19,6 +19,8 @@ class Product extends Model
         'description',
         'regular_price',
         'sale_price',
+        'discount_starts_at',
+        'discount_ends_at',
         'sale_status',
         'approval_status',
         'rejected_reason',
@@ -29,6 +31,8 @@ class Product extends Model
         return [
             'regular_price' => 'decimal:2',
             'sale_price' => 'decimal:2',
+            'discount_starts_at' => 'datetime',
+            'discount_ends_at' => 'datetime',
         ];
     }
 

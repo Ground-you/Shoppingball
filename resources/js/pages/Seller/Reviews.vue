@@ -10,6 +10,7 @@ const props = defineProps({
     filter: { type: String, default: '' },
     reviews: { type: Array, default: () => [] },
     unanswered: { type: Number, default: 0 },
+    stats: { type: Object, default: () => ({ count: 0, rating: 0, stars: [] }) },
     page: { type: Number, default: 1 },
     lastPage: { type: Number, default: 1 },
 });
@@ -94,7 +95,7 @@ const remove = async (review) => {
                     </a>
                 </div>
             </div>
-            <p class="mt-2 text-sm text-neutral-500">구매자가 남긴 후기에 답글을 달 수 있습니다. 후기 내용은 수정하거나 삭제할 수 없습니다.</p>
+            <p class="mt-2 text-sm text-neutral-500">평균 {{ stats.rating || 0 }}점 · 후기 {{ stats.count }}개 · <span v-for="star in stats.stars" :key="star.star">{{ star.star }}점 {{ star.count }} </span></p>
         </section>
 
         <section class="mt-4 rounded-2xl border border-neutral-200 bg-white p-6">

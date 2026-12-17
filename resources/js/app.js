@@ -7,9 +7,13 @@ import Login from './pages/Login.vue';
 import Register from './pages/Register.vue';
 import Withdraw from './pages/Withdraw.vue';
 import Profile from './pages/Profile.vue';
+import BuyerOrder from './pages/BuyerOrder.vue';
 import ProductDetail from './pages/ProductDetail.vue';
 import Checkout from './pages/Checkout.vue';
 import Cart from './pages/Cart.vue';
+import Catalog from './pages/Catalog.vue';
+import AccountRecovery from './pages/AccountRecovery.vue';
+import Info from './pages/Info.vue';
 import SellerLogin from './pages/Seller/Login.vue';
 import SellerRegister from './pages/Seller/Register.vue';
 import SellerDashboard from './pages/Seller/Dashboard.vue';
@@ -21,6 +25,9 @@ import SellerInventory from './pages/Seller/Inventory.vue';
 import SellerOrders from './pages/Seller/Orders.vue';
 import SellerOrderDetail from './pages/Seller/OrderDetail.vue';
 import SellerReviews from './pages/Seller/Reviews.vue';
+import SellerSettlement from './pages/Seller/Settlement.vue';
+import SellerStats from './pages/Seller/Stats.vue';
+import SellerStaff from './pages/Seller/Staff.vue';
 
 const pages = {
     Home,
@@ -28,9 +35,13 @@ const pages = {
     Register,
     Withdraw,
     Profile,
+    BuyerOrder,
     ProductDetail,
     Checkout,
     Cart,
+    Catalog,
+    AccountRecovery,
+    Info,
     SellerLogin,
     SellerRegister,
     SellerDashboard,
@@ -42,6 +53,9 @@ const pages = {
     SellerOrders,
     SellerOrderDetail,
     SellerReviews,
+    SellerSettlement,
+    SellerStats,
+    SellerStaff,
 };
 
 const root = document.getElementById('app');

@@ -28,12 +28,16 @@ class ProfileController extends Controller
                     'nickname' => $buyer->nickname,
                     'email' => $buyer->email,
                     'phone' => $buyer->phone,
+                    'birthDate' => $buyer->birth_date?->format('Y-m-d'),
+                    'photo' => $buyer->profile_image_url,
+                    'emailVerified' => $buyer->email_verified_at !== null,
+                    'phoneVerified' => $buyer->phone_verified_at !== null,
                 ],
                 'orders' => app(OrderService::class)->buyerOrders($buyer),
                 'addresses' => BuyerAddress::query()
                     ->where('buyer_id', $buyer->id)
                     ->latest()
-                    ->get(['id', 'address_name', 'recipient_name', 'recipient_phone', 'postal_code', 'address_line1', 'address_line2', 'is_default']),
+                    ->get(['id', 'address_name', 'recipient_name', 'recipient_phone', 'postal_code', 'address_line1', 'address_line2', 'entrance_note', 'is_default']),
                 'paymentMethods' => BuyerPaymentMethod::query()
                     ->where('buyer_id', $buyer->id)
                     ->latest()
@@ -54,16 +58,61 @@ class ProfileController extends Controller
             'nickname' => BuyerInput::nickname(),
             'email' => BuyerInput::email($buyer->id),
             'phone' => BuyerInput::phone(),
+            'birth_date' => ['nullable', 'date', 'before:today'],
         ], BuyerInput::messages());
+
+        if ($buyer->email !== $data['email']) {
+            $buyer->email_verified_at = null;
+        }
+
+        if (($buyer->phone ?: null) !== ($data['phone'] ?: null)) {
+            $buyer->phone_verified_at = null;
+        }
 
         $buyer->fill([
             'buyer_name' => $data['buyer_name'],
             'nickname' => $data['nickname'] ?: null,
             'email' => $data['email'],
             'phone' => $data['phone'] ?: null,
+            'birth_date' => $data['birth_date'] ?: null,
         ])->save();
 
         return response()->json(['ok' => true]);
+    }
+
+    public function password(Request $request)
+    {
+        /** @var Buyer $buyer */
+        $buyer = Auth::guard('buyer')->user();
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => BuyerInput::password(),
+        ], BuyerInput::messages());
+
+        if (! \Illuminate\Support\Facades\Hash::check($data['current_password'], $buyer->password_hash)) {
+            return response()->json(['message' => '현재 비밀번호가 맞지 않습니다.'], 422);
+        }
+
+        $buyer->forceFill(['password_hash' => $data['password']])->save();
+
+        return response()->json(['message' => '비밀번호를 바꿨습니다.']);
+    }
+
+    public function photo(Request $request)
+    {
+        /** @var Buyer $buyer */
+        $buyer = Auth::guard('buyer')->user();
+        $data = $request->validate([
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'photo.required' => '프로필 사진을 선택해 주세요.',
+            'photo.image' => '사진 파일만 올릴 수 있습니다.',
+        ]);
+
+        \App\Support\PublicUpload::delete($buyer->profile_image_url);
+        $buyer->forceFill(['profile_image_url' => \App\Support\PublicUpload::store($data['photo'], 'buyers')])->save();
+
+        return response()->json(['photo' => $buyer->profile_image_url]);
     }
 
     public function storeAddress(Request $request)
@@ -160,6 +209,7 @@ class ProfileController extends Controller
             'postal_code' => ['required', 'string', 'max:10'],
             'address_line1' => ['required', 'string', 'max:255'],
             'address_line2' => ['nullable', 'string', 'max:255'],
+            'entrance_note' => ['nullable', 'string', 'max:100'],
             'is_default' => ['boolean'],
         ], [
             'recipient_name.required' => '받는 사람 이름을 입력해 주세요.',
@@ -170,6 +220,7 @@ class ProfileController extends Controller
 
         $data['address_name'] = $data['address_name'] ?: null;
         $data['address_line2'] = $data['address_line2'] ?: null;
+        $data['entrance_note'] = $data['entrance_note'] ?: null;
         $data['is_default'] = (bool) ($data['is_default'] ?? false);
 
         return $data;

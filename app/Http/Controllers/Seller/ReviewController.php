@@ -18,9 +18,20 @@ class ReviewController extends Controller
         $filter = $request->query('filter') === 'unanswered' ? 'unanswered' : '';
         $data = $this->reviews->forStore(SellerContext::store(), $filter === 'unanswered', (int) $request->query('page', 1));
 
+        $productIds = \App\Models\Product::query()->where('store_id', SellerContext::store()->id)->pluck('id');
+        $all = \App\Models\Review::query()->whereIn('product_id', $productIds);
+
         return SellerPage::render('SellerReviews', array_merge($data, [
             'section' => 'reviews',
             'filter' => $filter,
+            'stats' => [
+                'count' => (clone $all)->count(),
+                'rating' => round((float) (clone $all)->avg('rating'), 1),
+                'stars' => collect(range(5, 1))->map(fn ($star) => [
+                    'star' => $star,
+                    'count' => (clone $all)->where('rating', $star)->count(),
+                ])->all(),
+            ],
         ]));
     }
 

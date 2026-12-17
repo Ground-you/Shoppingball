@@ -223,6 +223,9 @@ class ReviewService
             'sellerReply' => $review->seller_reply,
             'repliedAt' => $review->replied_at?->format('Y-m-d'),
             'mine' => $viewerId !== null && $review->buyer_id === $viewerId,
+            'verified' => true,
+            'helpful' => (int) DB::table('review_helpfuls')->where('review_id', $review->id)->count(),
+            'helped' => $viewerId !== null && DB::table('review_helpfuls')->where('review_id', $review->id)->where('buyer_id', $viewerId)->exists(),
         ];
     }
 

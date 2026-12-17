@@ -43,8 +43,9 @@ class OrderController extends Controller
     public function progress(Request $request, Order $order)
     {
         $data = $request->validate([
-            'action' => ['required', Rule::in(['approve', 'prepare', 'ready', 'ship', 'deliver'])],
+            'action' => ['required', Rule::in(['approve', 'prepare', 'ready', 'ship', 'deliver', 'delay'])],
             'carrier_id' => ['nullable', 'integer'],
+            'tracking_number' => ['nullable', 'string', 'max:50'],
         ]);
 
         $this->orders->progress(
@@ -52,6 +53,7 @@ class OrderController extends Controller
             $order,
             $data['action'],
             isset($data['carrier_id']) ? (int) $data['carrier_id'] : null,
+            $data['tracking_number'] ?? null,
         );
 
         return response()->json(['redirect' => route('seller.orders.show', $order)]);
@@ -62,8 +64,9 @@ class OrderController extends Controller
         abort_unless($claim->order_id === $order->id, 404);
 
         $data = $request->validate([
-            'decision' => ['required', Rule::in(['approve', 'reject', 'complete'])],
+            'decision' => ['required', Rule::in(['approve', 'reject', 'receive', 'ship', 'complete'])],
             'reject_reason' => ['nullable', 'string', 'max:500'],
+            'tracking_number' => ['nullable', 'string', 'max:50'],
         ]);
 
         $this->orders->decideClaim(
@@ -72,6 +75,7 @@ class OrderController extends Controller
             $claim,
             $data['decision'],
             $data['reject_reason'] ?? null,
+            $data['tracking_number'] ?? null,
         );
 
         return response()->json(['redirect' => route('seller.orders.show', $order)]);

@@ -9,6 +9,7 @@ use App\Models\Review;
 use App\Support\ReviewService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ReviewController extends Controller
 {
@@ -33,6 +34,29 @@ class ReviewController extends Controller
         $this->reviews->create($buyer, $item, $data['rating'], $data['content'], $request->file('photos', []) ?? []);
 
         return response()->json(['redirect' => route('mypage')]);
+    }
+
+    public function helpful(Review $review)
+    {
+        $buyer = Auth::guard('buyer')->user();
+        $existing = DB::table('review_helpfuls')->where('review_id', $review->id)->where('buyer_id', $buyer->id)->first();
+
+        if ($existing) {
+            DB::table('review_helpfuls')->where('id', $existing->id)->delete();
+            $helped = false;
+        } else {
+            DB::table('review_helpfuls')->insert([
+                'review_id' => $review->id,
+                'buyer_id' => $buyer->id,
+                'created_at' => now(),
+            ]);
+            $helped = true;
+        }
+
+        return response()->json([
+            'helped' => $helped,
+            'helpful' => DB::table('review_helpfuls')->where('review_id', $review->id)->count(),
+        ]);
     }
 
     public function update(Request $request, Review $review)

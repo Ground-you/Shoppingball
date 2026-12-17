@@ -13,11 +13,26 @@ const props = defineProps({
     preview: { type: Boolean, default: false },
     embedded: { type: Boolean, default: false },
     deleted: { type: Boolean, default: false },
+    wished: { type: Boolean, default: false },
 });
 
 const active = ref(props.product?.images?.[0]?.url || '');
 const optionId = ref(props.product?.options?.find((option) => !option.soldOut)?.id || props.product?.options?.[0]?.id || '');
 const quantity = ref(1);
+const wished = ref(props.wished);
+const toggleWish = async () => {
+    if (!props.buyer) {
+        window.location.href = '/login';
+        return;
+    }
+    const { data } = await axios.post('/wishes', { product_id: props.product.id });
+    wished.value = data.wished;
+};
+const helpful = async (review) => {
+    const { data } = await axios.post(`/reviews/${review.id}/helpful`);
+    review.helpful = data.helpful;
+    review.helped = data.helped;
+};
 const viewer = ref(false);
 const won = (value) => `${Number(value).toLocaleString('ko-KR')}원`;
 const selected = computed(() => props.product?.options?.find((option) => String(option.id) === String(optionId.value)) || props.product?.options?.[0] || null);
@@ -206,6 +221,7 @@ const buy = async () => {
                     <input v-model.number="quantity" type="number" min="1" :max="Math.max(maxQuantity, 1)" :disabled="!canBuy" class="h-12 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand disabled:bg-neutral-100 disabled:text-neutral-400" @change="clampQuantity" @blur="clampQuantity">
                     <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:cursor-not-allowed disabled:opacity-40" :disabled="adding || !canBuy" @click="addToCart">장바구니</button>
                     <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white disabled:cursor-not-allowed disabled:bg-neutral-300" :disabled="!canBuy" @click="buy">{{ canBuy ? '구매하기' : '품절' }}</button>
+                    <button v-if="!preview" type="button" class="h-12 rounded-lg border border-neutral-300 px-4 text-sm" @click="toggleWish">{{ wished ? '관심상품 해제' : '관심상품' }}</button>
                 </div>
                 <p v-if="cartMessage" class="mt-2 text-sm" :class="cartError ? 'text-brand' : 'text-neutral-600'" role="status">
                     {{ cartMessage }}
@@ -242,6 +258,7 @@ const buy = async () => {
                         <div class="flex min-w-0 items-center gap-2">
                             <ReviewStars :value="review.rating" />
                             <span class="font-medium">{{ review.author }}</span>
+                            <span v-if="review.verified" class="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">구매 확인</span>
                             <span v-if="review.mine" class="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">내 후기</span>
                         </div>
                         <span class="shrink-0 text-neutral-400">{{ review.createdAt }}</span>
@@ -253,6 +270,7 @@ const buy = async () => {
                             <img :src="url" alt="후기 사진" class="h-24 w-24 rounded-lg object-cover">
                         </button>
                     </div>
+                    <button v-if="buyer" type="button" class="mt-3 text-xs text-neutral-500" @click="helpful(review)">도움이 돼요 {{ review.helpful || 0 }}</button>
                     <div v-if="review.sellerReply" class="mt-3 rounded-xl bg-neutral-50 px-4 py-3 text-sm">
                         <p class="font-bold">판매자 답글 <span class="ml-1 text-xs font-normal text-neutral-400">{{ review.repliedAt }}</span></p>
                         <p class="mt-1 whitespace-pre-line leading-6 text-neutral-700">{{ review.sellerReply }}</p>

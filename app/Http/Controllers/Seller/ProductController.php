@@ -224,6 +224,8 @@ class ProductController extends Controller
                     'description' => ProductHtml::clean($data['description'] ?? null),
                     'regular_price' => $prices['regular'],
                     'sale_price' => $prices['sale'],
+                    'discount_starts_at' => $data['discount_starts_at'] ?? null,
+                    'discount_ends_at' => $data['discount_ends_at'] ?? null,
                     'sale_status' => $draft ? 'DRAFT' : $data['sale_status'],
                     'approval_status' => 'APPROVED',
                     'rejected_reason' => null,
@@ -276,6 +278,8 @@ class ProductController extends Controller
         $request->merge([
             'category_id' => $request->filled('category_id') ? $request->input('category_id') : null,
             'brand_name' => trim((string) $request->input('brand_name', '')) ?: null,
+            'discount_starts_at' => $request->input('discount_starts_at') ?: null,
+            'discount_ends_at' => $request->input('discount_ends_at') ?: null,
             'description' => $request->input('description'),
         ]);
 
@@ -285,9 +289,12 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'brand_name' => ['nullable', 'string', 'max:100'],
             'sale_status' => ['required', Rule::in(['ON_SALE', 'SOLD_OUT', 'STOPPED', 'DRAFT'])],
+            'discount_starts_at' => ['nullable', 'date'],
+            'discount_ends_at' => ['nullable', 'date', 'after_or_equal:discount_starts_at'],
             'skus' => ['required', 'array', 'min:1', 'max:30'],
             'skus.*.id' => ['nullable', 'integer'],
             'skus.*.option_name' => ['required', 'string', 'max:200'],
+            'skus.*.option_group' => ['nullable', 'string', 'max:50'],
             'skus.*.regular_price' => ['required', 'numeric', 'min:'.self::MIN_REGULAR_PRICE, 'max:99999999'],
             'skus.*.sale_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'skus.*.stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
@@ -351,6 +358,8 @@ class ProductController extends Controller
             'product_name' => trim((string) $request->input('product_name', '')) ?: '제목 없음',
             'category_id' => $request->filled('category_id') ? $request->input('category_id') : null,
             'brand_name' => trim((string) $request->input('brand_name', '')) ?: null,
+            'discount_starts_at' => $request->input('discount_starts_at') ?: null,
+            'discount_ends_at' => $request->input('discount_ends_at') ?: null,
             'sale_status' => 'DRAFT',
             'skus' => $skus,
         ]);
@@ -361,9 +370,12 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'brand_name' => ['nullable', 'string', 'max:100'],
             'sale_status' => ['required', Rule::in(['DRAFT'])],
+            'discount_starts_at' => ['nullable', 'date'],
+            'discount_ends_at' => ['nullable', 'date'],
             'skus' => ['required', 'array', 'min:1', 'max:30'],
             'skus.*.id' => ['nullable', 'integer'],
             'skus.*.option_name' => ['required', 'string', 'max:200'],
+            'skus.*.option_group' => ['nullable', 'string', 'max:50'],
             'skus.*.regular_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'skus.*.sale_price' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'skus.*.stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
@@ -395,6 +407,7 @@ class ProductController extends Controller
         foreach (array_values($rows) as $index => $row) {
             $payload = [
                 'option_name' => $row['option_name'],
+                'option_group' => $row['option_group'] ?? null,
                 'additional_price' => 0,
                 'regular_price' => $row['regular_price'],
                 'sale_price' => $row['sale_price'],
@@ -608,6 +621,8 @@ class ProductController extends Controller
                 'regular_price' => ProductView::money($product->regular_price),
                 'sale_price' => ProductView::money($product->sale_price),
                 'sale_status' => $product->sale_status ?: 'ON_SALE',
+                'discount_starts_at' => $product->discount_starts_at?->format('Y-m-d\TH:i'),
+                'discount_ends_at' => $product->discount_ends_at?->format('Y-m-d\TH:i'),
                 'images' => $product->images->map(fn (ProductImage $image) => [
                     'id' => $image->id,
                     'url' => $image->image_url,
@@ -616,6 +631,7 @@ class ProductController extends Controller
                 'skus' => $product->skus->map(fn (ProductSku $sku) => [
                     'id' => $sku->id,
                     'option_name' => $sku->option_name,
+                    'option_group' => $sku->option_group,
                     'regular_price' => ProductView::skuRegular($product, $sku),
                     'sale_price' => ProductView::skuSale($product, $sku),
                     'stock_quantity' => $sku->stock_quantity,

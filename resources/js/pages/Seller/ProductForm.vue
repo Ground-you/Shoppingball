@@ -21,11 +21,13 @@ const form = reactive({
     category_id: props.product?.category_id || '',
     brand_name: props.product?.brand_name || '',
     sale_status: props.product?.sale_status || 'ON_SALE',
+    discount_starts_at: props.product?.discount_starts_at || '',
+    discount_ends_at: props.product?.discount_ends_at || '',
 });
 
 // 재고가 0인 옵션은 자동으로 품절이 된다. auto_soldout은 "재고 0이라서 자동 체크된 상태"를 뜻한다.
 const stockOf = (sku) => (sku.stock_quantity === '' || sku.stock_quantity === null ? 0 : Number(sku.stock_quantity) || 0);
-const blankSku = () => ({ id: null, option_name: '기본', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
+const blankSku = () => ({ id: null, option_group: '', option_name: '기본', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
 const skus = ref(
     props.product?.skus?.length
         ? props.product.skus.map((sku) => ({ ...sku, sold_out: !!sku.sold_out || stockOf(sku) <= 0, auto_soldout: stockOf(sku) <= 0 }))
@@ -104,7 +106,7 @@ const removePreview = (key) => {
 };
 
 const addSku = () => {
-    skus.value.push({ id: null, option_name: '', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
+    skus.value.push({ id: null, option_group: '', option_name: '', regular_price: 0, sale_price: 0, stock_quantity: 0, sold_out: true, auto_soldout: true });
 };
 
 const removeSku = (index) => {
@@ -131,9 +133,12 @@ const buildBody = () => {
     body.append('category_id', form.category_id || '');
     body.append('brand_name', form.brand_name);
     body.append('sale_status', form.sale_status);
+    body.append('discount_starts_at', form.discount_starts_at || '');
+    body.append('discount_ends_at', form.discount_ends_at || '');
     body.append('keep_image_ids', existing.value.map((image) => image.id).join(','));
     body.append('skus', JSON.stringify(skus.value.map((sku) => ({
         id: sku.id,
+        option_group: sku.option_group || '',
         option_name: sku.option_name,
         regular_price: sku.regular_price === '' ? 0 : Number(sku.regular_price),
         sale_price: sku.sale_price === '' ? 0 : Number(sku.sale_price),
@@ -399,6 +404,17 @@ const submit = async () => {
                     <option value="STOPPED">판매중지</option>
                 </select>
             </label>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <label class="block text-sm">
+                    <span class="mb-1 block text-[12px] text-neutral-500">할인 시작</span>
+                    <input v-model="form.discount_starts_at" type="datetime-local" class="h-11 w-full rounded-lg border border-neutral-200 px-3 outline-none focus:border-brand">
+                </label>
+                <label class="block text-sm">
+                    <span class="mb-1 block text-[12px] text-neutral-500">할인 종료</span>
+                    <input v-model="form.discount_ends_at" type="datetime-local" class="h-11 w-full rounded-lg border border-neutral-200 px-3 outline-none focus:border-brand">
+                </label>
+            </div>
+            <p class="mt-1 text-[12px] text-neutral-500">기간을 비우면 판매가가 계속 적용됩니다. 기간 밖에는 정상가로 보입니다.</p>
 
             <div class="mt-6">
                 <div class="flex items-center justify-between">
@@ -410,6 +426,7 @@ const submit = async () => {
                     <div class="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_120px_120px_100px] sm:items-end">
                         <label class="block text-sm">
                             <span class="mb-1 block text-[12px] font-medium text-neutral-500">옵션 이름</span>
+                            <input v-model="sku.option_group" placeholder="그룹, 예: 색상" class="mb-2 h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand">
                             <input v-model="sku.option_name" placeholder="예: 화이트 / L" class="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-brand">
                         </label>
                         <label class="block text-sm">

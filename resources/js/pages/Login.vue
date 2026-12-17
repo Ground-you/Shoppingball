@@ -11,6 +11,7 @@ defineProps({
 const form = reactive({
     login_id: '',
     password: '',
+    remember: true,
 });
 const message = ref('');
 const submitting = ref(false);
@@ -53,12 +54,19 @@ const submit = async () => {
                         placeholder="비밀번호"
                         class="h-12 w-full rounded-lg border border-neutral-300 px-4 text-sm outline-none focus:border-brand"
                     >
+                    <label class="flex items-center gap-2 text-sm text-neutral-600">
+                        <input v-model="form.remember" type="checkbox" class="accent-brand">로그인 상태 유지
+                    </label>
                     <button type="submit" class="h-12 w-full rounded-lg bg-brand text-base font-bold text-white disabled:opacity-60" :disabled="submitting">
                         로그인
                     </button>
                 </form>
             </section>
 
+            <div class="mt-4 flex justify-center gap-4 text-sm text-neutral-500">
+                <a href="/account/find">아이디 찾기</a>
+                <a href="/account/reset">비밀번호 찾기</a>
+            </div>
             <a href="/register" class="mt-4 block rounded-2xl border border-neutral-300 bg-white py-4 text-center text-sm font-medium">
                 회원가입
             </a>

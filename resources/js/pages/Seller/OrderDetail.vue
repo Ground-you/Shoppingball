@@ -11,6 +11,9 @@ const props = defineProps({
 });
 
 const carrierId = ref(props.order.carrierId || props.carriers[0]?.id || '');
+const trackingNumber = ref(props.order.trackingNumber || '');
+const delayReason = ref('');
+const exchangeTracking = ref({});
 const rejectReasons = ref({});
 const message = ref('');
 const submitting = ref(false);
@@ -24,6 +27,7 @@ const progress = async (action) => {
         const { data } = await axios.post(`/seller/orders/${props.order.id}/progress`, {
             action,
             carrier_id: carrierId.value || null,
+            tracking_number: action === 'delay' ? delayReason.value : trackingNumber.value,
         });
         window.location.href = data.redirect;
     } catch (error) {
@@ -41,6 +45,7 @@ const claim = async (item, decision) => {
         const { data } = await axios.post(`/seller/orders/${props.order.id}/claims/${item.id}`, {
             decision,
             reject_reason: rejectReasons.value[item.id] || null,
+            tracking_number: exchangeTracking.value[item.id] || null,
         });
         window.location.href = data.redirect;
     } catch (error) {
@@ -98,12 +103,19 @@ const claim = async (item, decision) => {
                     <option v-for="carrier in carriers" :key="carrier.id" :value="carrier.id">{{ carrier.name }}</option>
                 </select>
             </label>
+            <label v-if="order.actions.ship" class="mt-3 block text-sm">
+                <span class="mb-1 block font-medium">송장번호</span>
+                <input v-model="trackingNumber" type="text" maxlength="50" placeholder="구매자가 조회할 번호" class="h-11 w-full rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
+            </label>
+            <p v-if="order.trackingNumber" class="mt-3 text-sm text-neutral-500">등록된 송장 {{ order.trackingNumber }}</p>
             <div class="mt-4 flex flex-wrap gap-2">
                 <button v-if="order.actions.approve" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" :disabled="submitting" @click="progress('approve')">주문 승인</button>
                 <button v-if="order.actions.prepare" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" :disabled="submitting" @click="progress('prepare')">상품 준비</button>
                 <button v-if="order.actions.ready" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" :disabled="submitting" @click="progress('ready')">배송 준비</button>
                 <button v-if="order.actions.ship" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" :disabled="submitting" @click="progress('ship')">상품발송</button>
                 <button v-if="order.actions.deliver" type="button" class="rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" :disabled="submitting" @click="progress('deliver')">상품도착</button>
+                <input v-if="order.actions.delay" v-model="delayReason" type="text" maxlength="200" placeholder="배송이 늦는 이유" class="h-11 min-w-48 flex-1 rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                <button v-if="order.actions.delay" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm" :disabled="submitting" @click="progress('delay')">지연 알림</button>
             </div>
             <p v-if="order.claims.some((item) => item.canApprove)" class="mt-3 text-sm text-neutral-500">취소·환불·교환 요청을 먼저 수락하거나 거절해 주세요.</p>
         </section>
@@ -117,14 +129,18 @@ const claim = async (item, decision) => {
                     교환 옵션 {{ item.exchangeOption }} · 재고 {{ item.exchangeStock }}<span v-if="item.exchangeSoldOut"> · 품절</span>
                     · 추가 금액 {{ won(item.additionalAmount || 0) }}
                 </p>
-                <p v-if="item.reason" class="mt-1 text-neutral-500">사유 {{ item.reason }}</p>
+                <p v-if="item.reasonName" class="mt-1 text-neutral-500">사유 {{ item.reasonName }}<span v-if="item.reason"> · {{ item.reason }}</span></p>
+                <p v-if="item.pickup" class="mt-1 text-neutral-500">수거 {{ item.pickup }}</p>
+                <p v-if="item.type !== 'CANCEL'" class="mt-1 text-neutral-500">배송비 {{ won(item.fee || 0) }}</p>
                 <p v-if="item.rejectReason" class="mt-1 text-neutral-500">거절 사유 {{ item.rejectReason }}</p>
-                <div v-if="item.canApprove || item.canReject || item.canComplete" class="mt-3 space-y-2">
+                <div v-if="item.canApprove || item.canReject || item.canReceive || item.canShip" class="mt-3 space-y-2">
                     <input v-if="item.canReject" v-model="rejectReasons[item.id]" type="text" placeholder="거절 사유" class="h-11 w-full rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
+                    <input v-if="item.canShip" v-model="exchangeTracking[item.id]" type="text" maxlength="50" placeholder="교환 상품 송장번호" class="h-11 w-full rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
                     <div class="flex flex-wrap gap-2">
-                        <button v-if="item.canApprove" type="button" class="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white" :disabled="submitting" @click="claim(item, 'approve')">{{ item.type === 'RETURN' ? '환불 수락' : item.typeName + ' 수락' }}</button>
-                        <button v-if="item.canReject" type="button" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm" :disabled="submitting" @click="claim(item, 'reject')">{{ item.type === 'RETURN' ? '환불 거절' : item.typeName + ' 거절' }}</button>
-                        <button v-if="item.canComplete" type="button" class="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white" :disabled="submitting" @click="claim(item, 'complete')">교환 처리 완료</button>
+                        <button v-if="item.canApprove" type="button" class="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white" :disabled="submitting" @click="claim(item, 'approve')">{{ item.type === 'CANCEL' ? '취소 수락' : '수거 시작' }}</button>
+                        <button v-if="item.canReject" type="button" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm" :disabled="submitting" @click="claim(item, 'reject')">거절</button>
+                        <button v-if="item.canReceive" type="button" class="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white" :disabled="submitting" @click="claim(item, 'receive')">{{ item.type === 'RETURN' ? '상품 확인하고 환불' : '상품을 받았어요' }}</button>
+                        <button v-if="item.canShip" type="button" class="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white" :disabled="submitting" @click="claim(item, 'ship')">교환 상품 발송</button>
                     </div>
                 </div>
             </article>

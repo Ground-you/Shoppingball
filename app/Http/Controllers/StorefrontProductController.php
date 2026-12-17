@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Support\ProductView;
 use App\Support\ReviewService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class StorefrontProductController extends Controller
 {
@@ -42,7 +43,8 @@ class StorefrontProductController extends Controller
                     'name' => $buyer->buyer_name,
                     'nickname' => $buyer->nickname,
                 ] : null,
-                'product' => ProductView::detail($product, $buyer?->id),
+                'product' => ProductView::detail($product),
+                'wished' => $buyer ? DB::table('wishlists')->where('buyer_id', $buyer->id)->where('product_id', $product->id)->exists() : false,
                 'reviews' => app(ReviewService::class)->forProduct($product, 1, $buyer?->id),
                 'store' => [
                     'name' => $store->store_name,
