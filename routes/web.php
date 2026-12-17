@@ -2,10 +2,13 @@
 
 use App\Http\Controllers\AccountRecoveryController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\WishlistController;
 use App\Http\Controllers\BuyerOrderController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InfoController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\Seller\AccountController;
@@ -21,6 +24,11 @@ use Illuminate\Support\Facades\Route;
 
 // 홈 인덱스
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/about', [InfoController::class, 'show'])->defaults('page', 'about')->name('about');
+Route::get('/terms', [InfoController::class, 'show'])->defaults('page', 'terms')->name('terms');
+Route::get('/privacy', [InfoController::class, 'show'])->defaults('page', 'privacy')->name('privacy');
+Route::get('/support', [InfoController::class, 'show'])->defaults('page', 'support')->name('support');
+Route::get('/products', [CatalogController::class, 'index'])->name('catalog');
 
 Route::middleware('guest:buyer')->group(function () {
     Route::get('/account/{mode}', [AccountRecoveryController::class, 'show'])->name('account.recovery');
@@ -43,6 +51,8 @@ Route::middleware('auth:buyer')->group(function () {
     Route::post('/mypage/email-confirm', [AccountRecoveryController::class, 'confirmEmail'])->name('mypage.email-confirm');
     Route::post('/mypage/phone-code', [AccountRecoveryController::class, 'sendPhoneCode'])->name('mypage.phone-code');
     Route::post('/mypage/phone-confirm', [AccountRecoveryController::class, 'confirmPhone'])->name('mypage.phone-confirm');
+    Route::post('/wishes', [WishlistController::class, 'toggle'])->name('wishes.toggle');
+    Route::get('/wishes', [CatalogController::class, 'wishes'])->name('wishes');
     Route::post('/mypage/addresses', [ProfileController::class, 'storeAddress'])->name('mypage.addresses.store');
     Route::patch('/mypage/addresses/{address}/default', [ProfileController::class, 'setDefaultAddress'])->name('mypage.addresses.default');
     Route::patch('/mypage/addresses/{address}', [ProfileController::class, 'updateAddress'])->name('mypage.addresses.update');
@@ -72,6 +82,7 @@ Route::middleware('auth:buyer')->group(function () {
     Route::delete('/orders/{order}', [BuyerOrderController::class, 'destroy'])->name('orders.destroy');
 
     Route::post('/order-items/{item}/review', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/reviews/{review}/helpful', [ReviewController::class, 'helpful'])->name('reviews.helpful');
     Route::post('/reviews/{review}', [ReviewController::class, 'update'])->name('reviews.update');
     Route::delete('/reviews/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
 });

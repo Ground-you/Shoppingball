@@ -34,6 +34,15 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener('cart-updated', loadCartCount));
 
+const shortcutLinks = {
+    오늘도착: '/products?sort=latest',
+    신선마켓: '/products?category=' + encodeURIComponent('식품'),
+    골드딜: '/products?sort=price_asc',
+    기획전: '/products',
+    해외직구: '/products?sort=popular',
+    브랜드특가: '/products?sort=rating',
+};
+
 const logout = async () => {
     const { data } = await axios.post('/logout');
     window.location.href = data.redirect;
@@ -45,8 +54,9 @@ const logout = async () => {
         <div class="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3 sm:h-[78px] sm:flex-nowrap sm:gap-8 sm:py-0">
             <a href="/" class="shrink-0 text-[26px] leading-none font-black tracking-tight text-brand sm:text-[30px]">ccuppang</a>
 
-            <form class="order-3 flex h-11 w-full min-w-0 overflow-hidden rounded-full border-2 border-brand sm:order-none sm:h-12 sm:w-auto sm:flex-1" @submit.prevent>
+            <form action="/products" method="get" class="order-3 flex h-11 w-full min-w-0 overflow-hidden rounded-full border-2 border-brand sm:order-none sm:h-12 sm:w-auto sm:flex-1">
                 <input
+                    name="q"
                     type="search"
                     placeholder="찾고 싶은 상품을 검색해보세요"
                     class="min-w-0 flex-1 px-4 text-sm outline-none"
@@ -77,13 +87,14 @@ const logout = async () => {
 
         <div class="border-t border-neutral-100">
             <div class="mx-auto flex h-11 max-w-[1160px] items-center gap-6 overflow-x-auto px-5 text-sm">
-                <button type="button" class="flex shrink-0 items-center gap-1.5 font-bold">
+                <a href="/products" class="flex shrink-0 items-center gap-1.5 font-bold">
                     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
                     카테고리
-                </button>
-                <button v-for="item in shortcuts" :key="item" type="button" class="shrink-0 text-neutral-700">
+                </a>
+                <a v-if="buyer" href="/wishes" class="shrink-0 text-neutral-700">관심상품</a>
+                <a v-for="item in shortcuts" :key="item" :href="shortcutLinks[item] || '/products'" class="shrink-0 text-neutral-700">
                     {{ item }}
-                </button>
+                </a>
             </div>
         </div>
     </header>

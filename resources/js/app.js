@@ -12,6 +12,8 @@ import ProductDetail from './pages/ProductDetail.vue';
 import Checkout from './pages/Checkout.vue';
 import Cart from './pages/Cart.vue';
 import AccountRecovery from './pages/AccountRecovery.vue';
+import Catalog from './pages/Catalog.vue';
+import Info from './pages/Info.vue';
 import SellerLogin from './pages/Seller/Login.vue';
 import SellerRegister from './pages/Seller/Register.vue';
 import SellerDashboard from './pages/Seller/Dashboard.vue';
@@ -35,6 +37,8 @@ const pages = {
     Checkout,
     Cart,
     AccountRecovery,
+    Catalog,
+    Info,
     SellerLogin,
     SellerRegister,
     SellerDashboard,
