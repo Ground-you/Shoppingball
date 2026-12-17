@@ -3,13 +3,17 @@
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\ClaimController;
 use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\LogController;
+use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\SellerController;
+use App\Http\Controllers\Admin\ShipmentController;
 use App\Http\Controllers\PublicContentController;
 use Illuminate\Support\Facades\Route;
 
@@ -106,5 +110,28 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/inventory/export', [InventoryController::class, 'export'])->name('inventory.export');
         Route::get('/inventory/{sku}', [InventoryController::class, 'history'])->name('inventory.history');
         Route::post('/inventory/{sku}', [InventoryController::class, 'update'])->name('inventory.update');
+    });
+    Route::middleware('admin.auth:orders')->group(function () {
+        Route::get('/orders', [OrderController::class, 'index'])->name('orders');
+        Route::get('/orders/export', [OrderController::class, 'export']);
+        Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+        Route::post('/orders/{order}/progress', [OrderController::class, 'progress']);
+        Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+        Route::post('/orders/{order}/refund', [OrderController::class, 'refund']);
+        Route::post('/orders/{order}/memo', [OrderController::class, 'memo']);
+
+        Route::get('/shipments', [ShipmentController::class, 'index'])->name('shipments');
+        Route::post('/shipments/{shipment}/update', [ShipmentController::class, 'update']);
+        Route::post('/shipments/{shipment}/incident', [ShipmentController::class, 'incident']);
+        Route::post('/shipment-incidents/{incident}/resolve', [ShipmentController::class, 'resolve']);
+
+        Route::get('/claims', [ClaimController::class, 'index'])->name('claims');
+        Route::get('/claims/{claim}', [ClaimController::class, 'show'])->name('claims.show');
+        Route::post('/claims/{claim}/decide', [ClaimController::class, 'decide']);
+        Route::post('/claims/{claim}/note', [ClaimController::class, 'note']);
+
+        Route::get('/payments', [PaymentController::class, 'index'])->name('payments');
+        Route::get('/payments/export', [PaymentController::class, 'export']);
+        Route::post('/refunds/{refund}/retry', [PaymentController::class, 'retry']);
     });
 });

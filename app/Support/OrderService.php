@@ -1284,6 +1284,120 @@ class OrderService
         ])->save();
     }
 
+    // ---- 관리자 개입 ----
+
+    /** 관리자가 발송 전 주문을 강제로 취소하고 전액 환불한다. */
+    public function adminCancel(Order $order, string $reason, ?int $adminId): void
+    {
+        DB::transaction(function () use ($order, $reason, $adminId) {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $locked->load('items');
+
+            if (! in_array($locked->order_status, ['PAID', 'ACCEPTED', 'PREPARING'], true)) {
+                throw ValidationException::withMessages(['order' => '발송 전 주문만 강제 취소할 수 있습니다. 발송 이후에는 환불 기능을 써 주세요.']);
+            }
+
+            $open = $locked->claims()->whereNotIn('claim_status', ['REJECTED', 'COMPLETED'])->get();
+            if ($open->contains(fn (OrderClaim $c) => $c->claim_type !== 'CANCEL')) {
+                throw ValidationException::withMessages(['order' => '진행 중인 반품·교환 요청을 먼저 처리해 주세요.']);
+            }
+
+            $claim = $open->first() ?? OrderClaim::query()->create([
+                'claim_number' => $this->number('M'),
+                'order_id' => $locked->id,
+                'claim_type' => 'CANCEL',
+                'claim_status' => 'REQUESTED',
+                'reason_code' => 'OTHER',
+                'reason_detail' => $reason,
+                'requested_at' => now(),
+            ]);
+            $claim->forceFill(['handled_by_admin_id' => $adminId])->save();
+
+            $this->refundAndRestock($locked, $claim, 'CANCELED', 'CANCELED', '관리자 강제 취소: '.$reason);
+        });
+    }
+
+    /** 관리자가 결제 금액 일부 또는 전부를 환불한다. 실패하면 실패 기록을 남기고 오류를 던진다. */
+    public function adminRefund(Order $order, float $amount, string $reason, bool $restock, ?int $adminId): void
+    {
+        $failure = null;
+
+        DB::transaction(function () use ($order, $amount, $reason, $restock, &$failure) {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $locked->load('items');
+            $payment = $locked->payments()->lockForUpdate()->whereIn('payment_status', ['PAID'])->latest('id')->first();
+
+            if (! $payment) {
+                throw ValidationException::withMessages(['payment' => '환불할 수 있는 결제가 없습니다. (이미 전액 환불되었거나 결제되지 않은 주문입니다.)']);
+            }
+
+            $paid = ProductView::money($payment->payment_amount);
+            $done = (float) Refund::query()->where('payment_id', $payment->id)->where('refund_status', 'COMPLETED')->sum('refund_amount');
+            $remaining = $paid - $done;
+
+            if ($amount <= 0 || $amount > $remaining + 0.001) {
+                throw ValidationException::withMessages(['amount' => '환불 금액은 1원 이상, 남은 환불 가능 금액('.number_format($remaining).'원) 이하여야 합니다.']);
+            }
+
+            $result = $this->gateway->refund([
+                'transactionId' => (string) $payment->transaction_id,
+                'orderNumber' => $locked->order_number,
+                'amount' => $amount,
+                'reason' => $reason,
+            ]);
+
+            if (! $result->successful) {
+                Refund::query()->create([
+                    'payment_id' => $payment->id, 'refund_amount' => $amount, 'refund_status' => 'FAILED', 'reason' => $reason,
+                    'failure_message' => mb_substr($result->message ?: '결제사 환불 실패', 0, 250),
+                ]);
+                $failure = $result->message ?: '결제사에서 환불을 거절했습니다.';
+
+                return;
+            }
+
+            Refund::query()->create([
+                'payment_id' => $payment->id, 'refund_amount' => $amount, 'refund_status' => 'COMPLETED', 'reason' => $reason,
+                'refunded_at' => now(), 'pg_refund_transaction_id' => $result->transactionId,
+            ]);
+
+            if ($amount >= $remaining - 0.001) {
+                $payment->forceFill(['payment_status' => 'CANCELED', 'canceled_at' => now()])->save();
+                $shipped = in_array($locked->order_status, ['SHIPPING', 'DELIVERED', 'CONFIRMED'], true);
+                $locked->forceFill(['order_status' => 'CANCELED', 'canceled_at' => now()])->save();
+                $locked->items()->update(['item_status' => $shipped ? 'RETURNED' : 'CANCELED']);
+
+                if ($restock) {
+                    foreach ($locked->items as $item) {
+                        $sku = ProductSku::query()->whereKey($item->product_sku_id)->lockForUpdate()->first();
+                        if ($sku) {
+                            $this->restoreStock($sku, $item->quantity);
+                        }
+                    }
+                }
+            }
+        });
+
+        if ($failure !== null) {
+            throw ValidationException::withMessages(['payment' => '환불에 실패했습니다: '.$failure.' (환불 실패 목록에 기록했습니다.)']);
+        }
+    }
+
+    /** 판매자를 대신해 클레임을 처리한다. (분쟁 중재) */
+    public function adminDecideClaim(Order $order, OrderClaim $claim, string $decision, ?string $rejectReason, ?string $trackingNumber, ?int $adminId): void
+    {
+        $order->loadMissing('items');
+        $this->decideClaim($this->orderStore($order), $order, $claim, $decision, $rejectReason, $trackingNumber);
+        OrderClaim::query()->whereKey($claim->id)->update(['handled_by_admin_id' => $adminId]);
+    }
+
+    /** 판매자를 대신해 주문 상태를 한 단계 진행시킨다. */
+    public function adminProgress(Order $order, string $action, ?int $carrierId, ?string $trackingNumber): void
+    {
+        $order->loadMissing('items');
+        $this->progress($this->orderStore($order), $order, $action, $carrierId, $trackingNumber);
+    }
+
     private function takeStock(ProductSku $sku, int $quantity): void
     {
         $sku->stock_quantity -= $quantity;
