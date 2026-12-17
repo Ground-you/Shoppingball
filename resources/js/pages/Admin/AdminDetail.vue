@@ -7,6 +7,7 @@ defineProps({
     section: { type: String, default: '' },
     title: { type: String, required: true },
     back: { type: Object, default: null },
+    tabs: { type: Array, default: () => [] },
     actions: { type: Array, default: () => [] },
     sections: { type: Array, default: () => [] },
 });
@@ -22,6 +23,9 @@ const money = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
             <div class="flex flex-wrap gap-2">
                 <AdminAction v-for="(action, index) in actions" :key="index" :action="action" />
             </div>
+        </div>
+        <div v-if="tabs.length" class="mt-4 flex flex-wrap gap-1 border-b border-neutral-200">
+            <a v-for="tab in tabs" :key="tab.label" :href="tab.href" class="-mb-px border-b-2 px-3 py-2 text-sm" :class="tab.active ? 'border-brand font-bold text-brand' : 'border-transparent text-neutral-600'">{{ tab.label }}</a>
         </div>
 
         <section v-for="(block, index) in sections" :key="index" class="mt-4 rounded-2xl border border-neutral-200 bg-white p-5">
