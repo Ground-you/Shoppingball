@@ -66,6 +66,7 @@ class HomeController extends Controller
             ->whereHas('store', function ($query) {
                 $query->where('operation_status', 'OPEN')->whereHas('seller');
             })
+            ->orderByDesc('display_order')
             ->latest()
             ->limit(12)
             ->get();

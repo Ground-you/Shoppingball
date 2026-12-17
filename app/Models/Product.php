@@ -24,6 +24,7 @@ class Product extends Model
         'sale_status',
         'approval_status',
         'rejected_reason',
+        'display_order',
     ];
 
     protected function casts(): array
