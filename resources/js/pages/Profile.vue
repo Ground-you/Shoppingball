@@ -17,7 +17,11 @@ const profile = reactive({
     nickname: props.buyer.nickname || '',
     email: props.buyer.email,
     phone: props.buyer.phone || '',
+    birth_date: props.buyer.birthDate || '',
 });
+const passwordForm = reactive({ current_password: '', password: '', password_confirmation: '' });
+const verifyCode = ref('');
+const accountMessage = ref('');
 const profileError = ref('');
 const profileSaved = ref(false);
 
@@ -35,6 +39,7 @@ const emptyAddress = () => ({
     postal_code: '',
     address_line1: '',
     address_line2: '',
+    entrance_note: '',
     is_default: false,
 });
 
@@ -94,7 +99,7 @@ const statusTone = (name) => {
         return 'text-neutral-400';
     }
 
-    if (name?.includes('요청')) {
+    if (name?.includes('요청') || name?.includes('수거')) {
         return 'text-brand';
     }
 
@@ -330,6 +335,46 @@ const saveProfile = async () => {
     }
 };
 
+const changePassword = async () => {
+    accountMessage.value = '';
+    try {
+        const { data } = await axios.post('/mypage/password', passwordForm);
+        accountMessage.value = data.message;
+        passwordForm.current_password = '';
+        passwordForm.password = '';
+        passwordForm.password_confirmation = '';
+    } catch (error) {
+        accountMessage.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '비밀번호를 바꾸지 못했습니다.';
+    }
+};
+const sendCode = async (url) => {
+    accountMessage.value = '';
+    try {
+        const { data } = await axios.post(url);
+        accountMessage.value = data.message;
+    } catch (error) {
+        accountMessage.value = error.response?.data?.message || '인증번호를 보내지 못했습니다.';
+    }
+};
+const confirmCode = async (url) => {
+    accountMessage.value = '';
+    try {
+        const { data } = await axios.post(url, { code: verifyCode.value });
+        accountMessage.value = data.message;
+    } catch (error) {
+        accountMessage.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '인증에 실패했습니다.';
+    }
+};
+const uploadPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const body = new FormData();
+    body.append('photo', file);
+    const { data } = await axios.post('/mypage/photo', body);
+    accountMessage.value = '프로필 사진을 바꿨습니다.';
+    event.target.dataset.url = data.photo;
+};
+
 const saveAddress = async () => {
     formError.value = '';
 
@@ -426,10 +471,33 @@ const firstError = (error) => {
                             <span class="block font-medium leading-5">휴대폰</span>
                             <input v-model="profile.phone" type="tel" class="h-8 w-full bg-transparent px-1 outline-none">
                         </label>
+                        <label class="text-sm">
+                            <span class="block font-medium leading-5">생년월일</span>
+                            <input v-model="profile.birth_date" type="date" class="h-8 w-full bg-transparent px-1 outline-none">
+                        </label>
                         <div class="mt-auto pt-3">
                             <button type="submit" class="px-1 text-sm font-bold text-brand">저장</button>
                         </div>
                     </form>
+                    <div class="mt-4 space-y-2 text-sm">
+                        <p v-if="accountMessage" class="text-brand">{{ accountMessage }}</p>
+                        <label class="block">프로필 사진 <input type="file" accept="image/*" class="mt-1 block text-xs" @change="uploadPhoto"></label>
+                        <div class="flex gap-2">
+                            <button type="button" class="font-bold text-brand" @click="sendCode('/mypage/email-code')">이메일 인증번호</button>
+                            <button type="button" class="font-bold text-brand" @click="sendCode('/mypage/phone-code')">휴대폰 인증번호</button>
+                        </div>
+                        <div class="flex gap-2">
+                            <input v-model="verifyCode" type="text" maxlength="6" placeholder="인증번호 6자리" class="h-9 w-36 rounded-lg border border-neutral-300 px-2">
+                            <button type="button" class="text-brand" @click="confirmCode('/mypage/email-confirm')">이메일 확인</button>
+                            <button type="button" class="text-brand" @click="confirmCode('/mypage/phone-confirm')">휴대폰 확인</button>
+                        </div>
+                        <form class="grid gap-2" @submit.prevent="changePassword">
+                            <input v-model="passwordForm.current_password" type="password" placeholder="현재 비밀번호" class="h-9 rounded-lg border border-neutral-300 px-2">
+                            <input v-model="passwordForm.password" type="password" placeholder="새 비밀번호" class="h-9 rounded-lg border border-neutral-300 px-2">
+                            <input v-model="passwordForm.password_confirmation" type="password" placeholder="새 비밀번호 확인" class="h-9 rounded-lg border border-neutral-300 px-2">
+                            <button class="text-left font-bold text-brand">비밀번호 변경</button>
+                        </form>
+                    </div>
                     </div>
 
                 <div class="pl-[7px] lg:border-l lg:border-neutral-300 lg:pl-[calc(2rem+7px)]">
@@ -469,6 +537,7 @@ const firstError = (error) => {
                             <p v-if="order.claimNote" class="mt-1 text-sm text-neutral-500">{{ order.claimNote }}</p>
                             <p v-if="order.refundAmount" class="mt-1 text-sm font-medium">환불 {{ won(order.refundAmount) }} · {{ order.paymentStatus }}</p>
                             <p v-else class="mt-1 text-sm text-neutral-500">{{ order.paymentStatus }}</p>
+                            <p v-if="order.tracking?.number" class="mt-1 text-sm text-neutral-500">{{ order.tracking.carrier }} {{ order.tracking.number }}</p>
                         </div>
                         <div class="text-right leading-tight">
                             <p class="text-sm font-medium text-brand">{{ order.orderNumber }}</p>
@@ -504,10 +573,8 @@ const firstError = (error) => {
                             </div>
                         </div>
                         <div class="flex w-full shrink-0 flex-col gap-2 sm:w-36">
-                            <button type="button" class="h-10 rounded-lg border border-brand text-sm font-medium text-brand" @click="trackOrder(order)">배송 조회</button>
-                            <button v-if="order.canCancel" type="button" class="h-10 rounded-lg border border-neutral-300 text-sm font-medium" @click="openClaim(order)">취소 요청</button>
-                            <button v-if="order.canExchange" type="button" class="h-10 rounded-lg border border-neutral-300 text-sm font-medium" @click="openReasonPopup(order, 'exchange')">교환 요청</button>
-                            <button v-if="order.canReturn" type="button" class="h-10 rounded-lg border border-neutral-300 text-sm font-medium" @click="openReasonPopup(order, 'return')">환불 요청</button>
+                            <a :href="`/orders/${order.id}`" class="grid h-10 place-items-center rounded-lg border border-brand text-sm font-medium text-brand">주문 상세</a>
+                            <button v-if="order.tracking?.url" type="button" class="h-10 rounded-lg border border-neutral-300 text-sm font-medium" @click="trackOrder(order)">배송 조회</button>
                             <button v-if="order.canDelete" type="button" class="h-10 rounded-lg border border-neutral-300 text-sm font-medium" @click="deleting = order; popup = 'order-delete'">주문내역 삭제</button>
                         </div>
                     </div>
@@ -570,6 +637,7 @@ const firstError = (error) => {
                     </div>
                     <input v-model="addressForm.address_line1" type="text" placeholder="주소" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
                     <input v-model="addressForm.address_line2" type="text" placeholder="상세주소" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                    <input v-model="addressForm.entrance_note" type="text" placeholder="공동현관 출입 방법" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
                     <label class="flex items-center gap-2 text-sm"><input v-model="addressForm.is_default" type="checkbox" class="accent-brand">기본 배송지로 설정</label>
                     <button type="submit" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white">저장</button>
                 </form>

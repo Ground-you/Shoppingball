@@ -24,6 +24,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'login_id' => ['required', 'string', 'max:50'],
             'password' => ['required', 'string'],
+            'remember' => ['boolean'],
         ], [
             'login_id.required' => '아이디를 입력해 주세요.',
             'password.required' => '비밀번호를 입력해 주세요.',
@@ -43,7 +44,7 @@ class AuthController extends Controller
             ], 422);
         }
 
-        Auth::guard('buyer')->login($buyer);
+        Auth::guard('buyer')->login($buyer, (bool) ($data['remember'] ?? false));
         $request->session()->regenerate();
         $buyer->forceFill(['last_login_at' => now()])->save();
 

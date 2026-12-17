@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountRecoveryController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BuyerOrderController;
 use App\Http\Controllers\CartController;
@@ -22,6 +23,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::middleware('guest:buyer')->group(function () {
+    Route::get('/account/{mode}', [AccountRecoveryController::class, 'show'])->name('account.recovery');
+    Route::post('/account/find', [AccountRecoveryController::class, 'find'])->name('account.find');
+    Route::post('/account/reset-code', [AccountRecoveryController::class, 'sendReset'])->name('account.reset-code');
+    Route::post('/account/reset', [AccountRecoveryController::class, 'reset'])->name('account.reset');
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
@@ -32,6 +37,12 @@ Route::middleware('auth:buyer')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/mypage', [ProfileController::class, 'show'])->name('mypage');
     Route::patch('/mypage', [ProfileController::class, 'update'])->name('mypage.update');
+    Route::post('/mypage/password', [ProfileController::class, 'password'])->name('mypage.password');
+    Route::post('/mypage/photo', [ProfileController::class, 'photo'])->name('mypage.photo');
+    Route::post('/mypage/email-code', [AccountRecoveryController::class, 'sendEmailCode'])->name('mypage.email-code');
+    Route::post('/mypage/email-confirm', [AccountRecoveryController::class, 'confirmEmail'])->name('mypage.email-confirm');
+    Route::post('/mypage/phone-code', [AccountRecoveryController::class, 'sendPhoneCode'])->name('mypage.phone-code');
+    Route::post('/mypage/phone-confirm', [AccountRecoveryController::class, 'confirmPhone'])->name('mypage.phone-confirm');
     Route::post('/mypage/addresses', [ProfileController::class, 'storeAddress'])->name('mypage.addresses.store');
     Route::patch('/mypage/addresses/{address}/default', [ProfileController::class, 'setDefaultAddress'])->name('mypage.addresses.default');
     Route::patch('/mypage/addresses/{address}', [ProfileController::class, 'updateAddress'])->name('mypage.addresses.update');
