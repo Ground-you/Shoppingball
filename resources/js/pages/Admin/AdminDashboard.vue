@@ -7,6 +7,7 @@ defineProps({
     title: { type: String, default: '대시보드' },
     subtitle: { type: String, default: '' },
     tabs: { type: Array, default: () => [] },
+    ranges: { type: Array, default: () => [] },
     cards: { type: Array, default: () => [] },
     charts: { type: Array, default: () => [] },
     tables: { type: Array, default: () => [] },
@@ -30,6 +31,10 @@ const show = (card) => (card.format === 'money' ? `${money(card.value)}원` : ca
 
         <div v-if="tabs.length" class="mt-4 flex flex-wrap gap-1 border-b border-neutral-200">
             <a v-for="tab in tabs" :key="tab.label" :href="tab.href" class="-mb-px border-b-2 px-3 py-2 text-sm" :class="tab.active ? 'border-brand font-bold text-brand' : 'border-transparent text-neutral-600'">{{ tab.label }}</a>
+        </div>
+
+        <div v-if="ranges.length" class="mt-3 flex flex-wrap gap-1.5">
+            <a v-for="range in ranges" :key="range.label" :href="range.href" class="rounded-full border px-3 py-1 text-[12px]" :class="range.active ? 'border-brand bg-brand/10 font-bold text-brand' : 'border-neutral-300 text-neutral-600'">{{ range.label }}</a>
         </div>
 
         <div v-if="cards.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

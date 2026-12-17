@@ -14,12 +14,15 @@ use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\PolicyController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\Admin\SellerController;
+use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SettlementController;
 use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\StatsController;
 use App\Http\Controllers\PublicContentController;
 use Illuminate\Support\Facades\Route;
 
@@ -188,5 +191,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/reports', [ReportController::class, 'store']);
         Route::post('/reports/{report}/resolve', [ReportController::class, 'resolve']);
         Route::post('/reports/{report}/dismiss', [ReportController::class, 'dismiss']);
+    });
+    Route::middleware('admin.auth:stats')->group(function () {
+        Route::get('/stats', [StatsController::class, 'index'])->name('stats');
+        Route::get('/stats/export', [StatsController::class, 'export']);
+    });
+
+    Route::middleware('admin.auth:settings')->group(function () {
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings');
+        Route::post('/settings', [SettingController::class, 'update']);
+
+        Route::get('/policies', [PolicyController::class, 'index'])->name('policies');
+        Route::post('/policies', [PolicyController::class, 'save']);
+        Route::post('/policies/carriers', [PolicyController::class, 'storeCarrier']);
+        Route::post('/policies/carriers/{carrier}', [PolicyController::class, 'updateCarrier']);
+        Route::post('/policies/carriers/{carrier}/toggle', [PolicyController::class, 'toggleCarrier']);
+        Route::post('/policies/carriers/{carrier}/delete', [PolicyController::class, 'destroyCarrier']);
     });
 });
