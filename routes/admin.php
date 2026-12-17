@@ -2,10 +2,19 @@
 
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\ContentController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\SellerController;
+use App\Http\Controllers\PublicContentController;
 use Illuminate\Support\Facades\Route;
+
+// 구매자에게 보이는 공지·FAQ·이벤트 (관리자가 올린 내용)
+Route::get('/notices', [PublicContentController::class, 'notices'])->name('notices');
+Route::get('/faq', [PublicContentController::class, 'faq'])->name('faq');
+Route::get('/events', [PublicContentController::class, 'events'])->name('events');
 
 // 관리자 화면 라우트. bootstrap/app.php 에서 /admin 으로 불러온다.
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -44,5 +53,35 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/sellers/{seller}/stop-sales', [SellerController::class, 'stopSales'])->name('sellers.stop-sales');
         Route::post('/sellers/{seller}/resume-sales', [SellerController::class, 'resumeSales'])->name('sellers.resume-sales');
         Route::post('/sellers/{seller}/terminate', [SellerController::class, 'terminate'])->name('sellers.terminate');
+    });
+
+    Route::middleware('admin.auth:content')->group(function () {
+        Route::get('/banners', [BannerController::class, 'index'])->name('banners');
+        Route::post('/banners', [BannerController::class, 'store'])->name('banners.store');
+        Route::post('/banners/{banner}', [BannerController::class, 'update'])->name('banners.update');
+        Route::post('/banners/{banner}/toggle', [BannerController::class, 'toggle'])->name('banners.toggle');
+        Route::post('/banners/{banner}/delete', [BannerController::class, 'destroy'])->name('banners.destroy');
+
+        Route::get('/events', [EventController::class, 'index'])->name('events');
+        Route::post('/events', [EventController::class, 'store'])->name('events.store');
+        Route::post('/events/{event}', [EventController::class, 'update'])->name('events.update');
+        Route::post('/events/{event}/end', [EventController::class, 'end'])->name('events.end');
+        Route::post('/events/{event}/toggle', [EventController::class, 'toggle'])->name('events.toggle');
+        Route::post('/events/{event}/delete', [EventController::class, 'destroy'])->name('events.destroy');
+
+        Route::get('/contents', [ContentController::class, 'index'])->name('contents');
+        Route::post('/contents/notices', [ContentController::class, 'storeNotice']);
+        Route::post('/contents/notices/{notice}', [ContentController::class, 'updateNotice']);
+        Route::post('/contents/notices/{notice}/toggle', [ContentController::class, 'toggleNotice']);
+        Route::post('/contents/notices/{notice}/delete', [ContentController::class, 'destroyNotice']);
+        Route::post('/contents/faqs', [ContentController::class, 'storeFaq']);
+        Route::post('/contents/faqs/{faq}', [ContentController::class, 'updateFaq']);
+        Route::post('/contents/faqs/{faq}/toggle', [ContentController::class, 'toggleFaq']);
+        Route::post('/contents/faqs/{faq}/delete', [ContentController::class, 'destroyFaq']);
+        Route::post('/contents/terms', [ContentController::class, 'storeTerm']);
+        Route::post('/contents/terms/{term}', [ContentController::class, 'updateTerm']);
+        Route::post('/contents/terms/{term}/delete', [ContentController::class, 'destroyTerm']);
+        Route::post('/contents/images', [ContentController::class, 'storeImage']);
+        Route::post('/contents/images/{image}/delete', [ContentController::class, 'destroyImage']);
     });
 });

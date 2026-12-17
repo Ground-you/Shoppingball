@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InfoController extends Controller
 {
@@ -43,6 +44,13 @@ class InfoController extends Controller
         ];
 
         abort_unless(isset($pages[$page]), 404);
+
+        // 관리자가 등록해 이미 시행 중인 약관이 있으면 그 내용을 보여 준다.
+        $termType = ['terms' => 'TERMS', 'privacy' => 'PRIVACY'][$page] ?? null;
+        $term = $termType ? DB::table('terms')->where('term_type', $termType)->where('effective_at', '<=', now())->orderByDesc('effective_at')->first() : null;
+        if ($term) {
+            $pages[$page] = ['title' => $term->title, 'body' => array_values(array_filter(preg_split('/\R+/', (string) $term->content)))];
+        }
         $buyer = Auth::guard('buyer')->user();
 
         return view('app', [
