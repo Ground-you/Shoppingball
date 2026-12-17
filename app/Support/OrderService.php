@@ -335,9 +335,9 @@ class OrderService
         StockReservation::release($buyer->id);
     }
 
-    public function requestCancel(Buyer $buyer, Order $order, string $reason): void
+    public function requestCancel(Buyer $buyer, Order $order, string $reason, string $reasonCode = 'OTHER'): void
     {
-        DB::transaction(function () use ($buyer, $order, $reason) {
+        DB::transaction(function () use ($buyer, $order, $reason, $reasonCode) {
             $order = $this->lockBuyerOrder($buyer, $order);
 
             if (! in_array($order->order_status, ['PAID', 'ACCEPTED', 'PREPARING'], true)) {
@@ -353,8 +353,8 @@ class OrderService
                 'order_id' => $order->id,
                 'claim_type' => 'CANCEL',
                 'claim_status' => 'REQUESTED',
-                'reason_code' => 'BUYER',
-                'reason_detail' => $reason,
+                'reason_code' => $this->assertReasonCode('cancel', $reasonCode),
+                'reason_detail' => $this->reasonText('cancel', $reasonCode, $reason),
                 'requested_at' => now(),
             ]);
 
@@ -367,11 +367,12 @@ class OrderService
         });
     }
 
-    public function requestExchange(Buyer $buyer, Order $order, int $itemId, int $exchangeSkuId, int $quantity, string $reason): void
+    public function requestExchange(Buyer $buyer, Order $order, int $itemId, int $exchangeSkuId, int $quantity, string $reason, string $reasonCode = 'CHANGE_MIND', ?array $pickup = null): void
     {
-        DB::transaction(function () use ($buyer, $order, $itemId, $exchangeSkuId, $quantity, $reason) {
+        DB::transaction(function () use ($buyer, $order, $itemId, $exchangeSkuId, $quantity, $reason, $reasonCode, $pickup) {
             $order = $this->lockBuyerOrder($buyer, $order);
-            $reason = $this->assertReason($reason, '교환');
+            $reasonCode = $this->assertReasonCode('exchange', $reasonCode);
+            $reason = $this->reasonText('exchange', $reasonCode, $reason);
 
             if ($order->order_status === 'CANCELED') {
                 throw ValidationException::withMessages(['order' => '취소된 주문은 교환할 수 없습니다.']);
@@ -402,13 +403,20 @@ class OrderService
                 throw ValidationException::withMessages(['exchange_product_sku_id' => '판매가 중단된 옵션으로는 교환할 수 없습니다.']);
             }
 
+            $pickup = $this->pickupAddress($order, $pickup);
+            $policy = $this->policyFor($this->orderStore($order));
+
             $claim = OrderClaim::query()->create([
                 'claim_number' => $this->number('M'),
                 'order_id' => $order->id,
                 'claim_type' => 'EXCHANGE',
                 'claim_status' => 'REQUESTED',
-                'reason_code' => 'BUYER',
+                'reason_code' => $reasonCode,
                 'reason_detail' => $reason,
+                'pickup_postal_code' => $pickup['postal_code'],
+                'pickup_address_line1' => $pickup['address_line1'],
+                'pickup_address_line2' => $pickup['address_line2'],
+                'shipping_fee_amount' => $this->claimShippingFee($policy, 'EXCHANGE', $reasonCode),
                 'requested_at' => now(),
             ]);
 
@@ -420,11 +428,12 @@ class OrderService
         });
     }
 
-    public function requestReturn(Buyer $buyer, Order $order, string $reason): void
+    public function requestReturn(Buyer $buyer, Order $order, string $reason, string $reasonCode = 'CHANGE_MIND', array $lines = [], ?array $pickup = null): void
     {
-        DB::transaction(function () use ($buyer, $order, $reason) {
+        DB::transaction(function () use ($buyer, $order, $reason, $reasonCode, $lines, $pickup) {
             $order = $this->lockBuyerOrder($buyer, $order);
-            $reason = $this->assertReason($reason, '환불');
+            $reasonCode = $this->assertReasonCode('return', $reasonCode);
+            $reason = $this->reasonText('return', $reasonCode, $reason);
 
             if (! in_array($order->order_status, ['DELIVERED', 'CONFIRMED'], true)) {
                 throw ValidationException::withMessages(['order' => '배송이 완료된 주문만 환불을 요청할 수 있습니다.']);
@@ -434,23 +443,117 @@ class OrderService
             $this->guardOpenClaim($order);
             $this->guardRejectLimit($order, 'RETURN');
 
+            $selected = $this->claimLines($order, $lines);
+            $pickup = $this->pickupAddress($order, $pickup);
+            $policy = $this->policyFor($this->orderStore($order));
+
             $claim = OrderClaim::query()->create([
                 'claim_number' => $this->number('M'),
                 'order_id' => $order->id,
                 'claim_type' => 'RETURN',
                 'claim_status' => 'REQUESTED',
-                'reason_code' => 'BUYER',
+                'reason_code' => $reasonCode,
                 'reason_detail' => $reason,
+                'pickup_postal_code' => $pickup['postal_code'],
+                'pickup_address_line1' => $pickup['address_line1'],
+                'pickup_address_line2' => $pickup['address_line2'],
+                'shipping_fee_amount' => $this->claimShippingFee($policy, 'RETURN', $reasonCode),
                 'requested_at' => now(),
             ]);
 
-            foreach ($order->items as $item) {
+            foreach ($selected as $itemId => $quantity) {
                 $claim->items()->create([
-                    'order_item_id' => $item->id,
-                    'quantity' => $item->quantity,
+                    'order_item_id' => $itemId,
+                    'quantity' => $quantity,
                 ]);
             }
         });
+    }
+
+    public function confirmPurchase(Buyer $buyer, Order $order): void
+    {
+        DB::transaction(function () use ($buyer, $order) {
+            $order = $this->lockBuyerOrder($buyer, $order);
+
+            if ($order->order_status !== 'DELIVERED') {
+                throw ValidationException::withMessages(['order' => '도착한 주문만 구매를 확정할 수 있습니다.']);
+            }
+
+            if ($this->claimInProgress($order)) {
+                throw ValidationException::withMessages(['order' => '처리 중인 요청이 끝나면 구매를 확정할 수 있습니다.']);
+            }
+
+            $order->order_status = 'CONFIRMED';
+            $order->save();
+            $order->items()->update([
+                'item_status' => 'CONFIRMED',
+                'purchase_confirmed_at' => now(),
+            ]);
+        });
+    }
+
+    public function buyerDetail(Buyer $buyer, Order $order): array
+    {
+        abort_unless((int) $order->buyer_id === (int) $buyer->id && $order->buyer_hidden_at === null, 404);
+
+        $row = collect($this->buyerOrders($buyer))->firstWhere('id', $order->id);
+        abort_unless($row, 404);
+
+        $order->load(['items', 'payments.refunds', 'claims.items.orderItem', 'claims.items.exchangeSku']);
+        $policy = $this->policyFor($this->orderStore($order));
+        $payment = $order->payments->sortByDesc('id')->first();
+
+        return $row + [
+            'canConfirm' => $order->order_status === 'DELIVERED' && ! $this->claimInProgress($order),
+            'phone' => $order->recipient_phone,
+            'postalCode' => $order->shipping_postal_code,
+            'addressLine1' => $order->shipping_address_line1,
+            'addressLine2' => $order->shipping_address_line2,
+            'address' => trim($order->shipping_address_line1.' '.($order->shipping_address_line2 ?? '')),
+            'deliveryRequest' => $order->delivery_request,
+            'productAmount' => ProductView::money($order->total_product_amount),
+            'shippingFee' => ProductView::money($order->shipping_fee),
+            'returnFee' => ProductView::money($policy->return_shipping_fee),
+            'exchangeFee' => ProductView::money($policy->exchange_shipping_fee),
+            'sellerFaultCodes' => ['DEFECT', 'WRONG', 'DAMAGED'],
+            'reasons' => $this->claimReasons(),
+            'receipt' => [
+                'number' => $order->order_number,
+                'paidAt' => $payment?->paid_at?->format('Y-m-d H:i'),
+                'method' => match ($payment?->payment_method) {
+                    'toss' => '토스페이먼츠',
+                    'free' => '무료',
+                    default => '테스트 결제',
+                },
+                'productAmount' => ProductView::money($order->total_product_amount),
+                'shippingFee' => ProductView::money($order->shipping_fee),
+                'paid' => ProductView::money($payment?->payment_amount),
+                'refund' => ProductView::money($order->payments->sum(fn (Payment $payment) => $payment->refunds->sum(fn (Refund $refund) => (float) $refund->refund_amount))),
+            ],
+            'claims' => $order->claims->sortByDesc('id')->values()->map(fn (OrderClaim $claim) => $this->presentClaim($claim))->all(),
+        ];
+    }
+
+    public function claimReasons(): array
+    {
+        $afterDelivery = [
+            ['code' => 'CHANGE_MIND', 'label' => '단순 변심'],
+            ['code' => 'SIZE', 'label' => '사이즈나 색상이 기대와 달라요'],
+            ['code' => 'DEFECT', 'label' => '상품이 불량이에요'],
+            ['code' => 'WRONG', 'label' => '다른 상품이 왔어요'],
+            ['code' => 'DAMAGED', 'label' => '배송 중 파손됐어요'],
+            ['code' => 'OTHER', 'label' => '기타'],
+        ];
+
+        return [
+            'cancel' => [
+                ['code' => 'CHANGE_MIND', 'label' => '단순 변심'],
+                ['code' => 'MISTAKE', 'label' => '잘못 주문했어요'],
+                ['code' => 'OTHER', 'label' => '기타'],
+            ],
+            'return' => $afterDelivery,
+            'exchange' => $afterDelivery,
+        ];
     }
 
     public function hideFromBuyer(Buyer $buyer, Order $order): void
@@ -466,14 +569,14 @@ class OrderService
         });
     }
 
-    public function progress(Store $store, Order $order, string $action, ?int $carrierId = null): void
+    public function progress(Store $store, Order $order, string $action, ?int $carrierId = null, ?string $trackingNumber = null): void
     {
-        DB::transaction(function () use ($store, $order, $action, $carrierId) {
+        DB::transaction(function () use ($store, $order, $action, $carrierId, $trackingNumber) {
             $order = $this->lockStoreOrder($store, $order);
             $order->load('shipments');
             $shipment = $order->shipments->firstWhere('shipment_type', 'OUTBOUND');
 
-            if ($order->claims()->where('claim_status', 'REQUESTED')->exists()) {
+            if ($order->claims()->whereNotIn('claim_status', ['REJECTED', 'COMPLETED'])->exists()) {
                 throw ValidationException::withMessages(['action' => '취소·환불·교환 요청을 먼저 처리해 주세요.']);
             }
 
@@ -529,7 +632,15 @@ class OrderService
                 if ($order->order_status !== 'PREPARING' || ! $shipment || $shipment->shipment_status !== 'PREPARING') {
                     throw ValidationException::withMessages(['action' => '배송 준비를 먼저 해 주세요.']);
                 }
+
+                $trackingNumber = trim((string) $trackingNumber);
+
+                if ($trackingNumber === '' || mb_strlen($trackingNumber) > 50) {
+                    throw ValidationException::withMessages(['tracking_number' => '송장번호를 입력해 주세요.']);
+                }
+
                 $shipment->carrier_id = $carrier->id;
+                $shipment->tracking_number = $trackingNumber;
                 $shipment->shipment_status = 'SHIPPING';
                 $shipment->dispatched_at = now();
                 $shipment->save();
@@ -556,13 +667,30 @@ class OrderService
                 return;
             }
 
+            if ($action === 'delay') {
+                if (! $shipment || $order->order_status === 'DELIVERED') {
+                    throw ValidationException::withMessages(['action' => '발송 전이나 배송 중인 주문만 지연을 알릴 수 있습니다.']);
+                }
+
+                $reason = trim((string) $trackingNumber);
+
+                if ($reason === '') {
+                    throw ValidationException::withMessages(['delay_reason' => '지연 사유를 입력해 주세요.']);
+                }
+
+                $shipment->delay_reason = mb_substr($reason, 0, 200);
+                $shipment->save();
+
+                return;
+            }
+
             throw ValidationException::withMessages(['action' => '처리할 수 없는 요청입니다.']);
         });
     }
 
-    public function decideClaim(Store $store, Order $order, OrderClaim $claim, string $decision, ?string $rejectReason = null): void
+    public function decideClaim(Store $store, Order $order, OrderClaim $claim, string $decision, ?string $rejectReason = null, ?string $trackingNumber = null): void
     {
-        DB::transaction(function () use ($store, $order, $claim, $decision, $rejectReason) {
+        DB::transaction(function () use ($store, $order, $claim, $decision, $rejectReason, $trackingNumber) {
             $order = $this->lockStoreOrder($store, $order);
             $claim = $order->claims()->whereKey($claim->id)->lockForUpdate()->first();
 
@@ -617,9 +745,9 @@ class OrderService
                 }
 
                 $claim->forceFill([
-                    'claim_status' => 'APPROVED',
+                    'claim_status' => 'PICKING_UP',
                     'responded_at' => now(),
-                    'seller_response' => '교환 승인',
+                    'seller_response' => '교환할 상품 수거를 시작했습니다.',
                 ])->save();
 
                 return;
@@ -630,7 +758,72 @@ class OrderService
                     throw ValidationException::withMessages(['decision' => '환불 요청만 수락할 수 있습니다.']);
                 }
 
-                $this->refundAndRestock($order, $claim, 'RETURNED', null, '환불 수락, 결제 취소, 재고 복원');
+                $claim->forceFill([
+                    'claim_status' => 'PICKING_UP',
+                    'responded_at' => now(),
+                    'seller_response' => '상품 수거를 시작했습니다. 물건을 확인한 뒤 환불합니다.',
+                ])->save();
+
+                return;
+            }
+
+            if ($claim->claim_type === 'RETURN' && $decision === 'receive') {
+                if ($status !== 'PICKING_UP') {
+                    throw ValidationException::withMessages(['decision' => '수거 중인 환불만 상품 확인을 할 수 있습니다.']);
+                }
+
+                $this->refundReturnedItems($order, $claim);
+
+                return;
+            }
+
+            if ($claim->claim_type === 'EXCHANGE' && $decision === 'receive') {
+                if ($status !== 'PICKING_UP') {
+                    throw ValidationException::withMessages(['decision' => '수거 중인 교환만 상품 확인을 할 수 있습니다.']);
+                }
+
+                $claim->forceFill([
+                    'claim_status' => 'APPROVED',
+                    'seller_response' => '상품을 확인했습니다. 교환 상품을 보내 주세요.',
+                ])->save();
+
+                return;
+            }
+
+            if ($claim->claim_type === 'EXCHANGE' && $decision === 'ship') {
+                if ($status !== 'APPROVED') {
+                    throw ValidationException::withMessages(['decision' => '상품을 확인한 교환만 다시 보낼 수 있습니다.']);
+                }
+
+                $trackingNumber = trim((string) $trackingNumber);
+
+                if ($trackingNumber === '' || mb_strlen($trackingNumber) > 50) {
+                    throw ValidationException::withMessages(['tracking_number' => '교환 상품의 송장번호를 입력해 주세요.']);
+                }
+
+                $shipment = Shipment::query()->create([
+                    'order_id' => $order->id,
+                    'store_id' => $this->orderStore($order)->id,
+                    'order_claim_id' => $claim->id,
+                    'carrier_id' => $order->shipments()->where('shipment_type', 'OUTBOUND')->value('carrier_id'),
+                    'shipment_type' => 'EXCHANGE',
+                    'tracking_number' => $trackingNumber,
+                    'shipment_status' => 'SHIPPING',
+                    'dispatched_at' => now(),
+                ]);
+
+                foreach ($claim->items as $claimItem) {
+                    $shipment->items()->create([
+                        'order_item_id' => $claimItem->order_item_id,
+                        'quantity' => $claimItem->quantity,
+                    ]);
+                }
+
+                $claim->forceFill([
+                    'claim_status' => 'COMPLETED',
+                    'completed_at' => now(),
+                    'seller_response' => '교환 상품을 보냈습니다.',
+                ])->save();
 
                 return;
             }
@@ -674,7 +867,7 @@ class OrderService
             ->keyBy('order_item_id');
 
         return $orders->map(function (Order $order) use ($skus, $reviews) {
-            $open = $order->claims->contains(fn ($claim) => $claim->claim_status === 'REQUESTED');
+            $open = $this->claimInProgress($order);
             $refunded = $this->isRefunded($order);
             $code = $order->order_status;
             $statusName = $this->claimHeadline($order) ?? StatusLabel::name('order', $code);
@@ -705,6 +898,7 @@ class OrderService
                     'carrier' => $shipment?->carrier?->carrier_name,
                     'number' => $trackingNumber,
                     'url' => $trackingUrl,
+                    'delay' => $shipment?->delay_reason,
                 ],
                 'items' => $order->items->map(function (OrderItem $item) use ($skus, $reviews, $order) {
                     $sku = $skus->get($item->product_sku_id);
@@ -719,6 +913,7 @@ class OrderService
                         'image' => $image?->image_url,
                         'option' => $item->option_name,
                         'quantity' => $item->quantity,
+                        'unitPrice' => ProductView::money($item->unit_price),
                         'amount' => ProductView::money($item->item_amount),
                         'canReview' => ! $review && $sku !== null && $this->reviewBlocker($order, $item) === null,
                         'review' => $review ? [
@@ -753,7 +948,11 @@ class OrderService
             return '취소요청';
         }
 
-        if ($claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'RETURN' && in_array($claim->claim_status, ['REQUESTED', 'APPROVED', 'PICKING_UP'], true))) {
+        if ($claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'RETURN' && $claim->claim_status === 'PICKING_UP')) {
+            return '수거중';
+        }
+
+        if ($claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'RETURN' && in_array($claim->claim_status, ['REQUESTED', 'APPROVED'], true))) {
             return '환불요청';
         }
 
@@ -761,7 +960,15 @@ class OrderService
             return '환불완료';
         }
 
-        if ($order->order_status !== 'CANCELED' && $claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'EXCHANGE' && in_array($claim->claim_status, ['REQUESTED', 'APPROVED', 'PICKING_UP'], true))) {
+        if ($order->order_status !== 'CANCELED' && $claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'EXCHANGE' && $claim->claim_status === 'PICKING_UP')) {
+            return '수거중';
+        }
+
+        if ($order->order_status !== 'CANCELED' && $claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'EXCHANGE' && $claim->claim_status === 'APPROVED')) {
+            return '교환상품 준비';
+        }
+
+        if ($order->order_status !== 'CANCELED' && $claims->contains(fn (OrderClaim $claim) => $claim->claim_type === 'EXCHANGE' && $claim->claim_status === 'REQUESTED')) {
             return '교환요청';
         }
 
@@ -798,12 +1005,16 @@ class OrderService
             return '판매자 확인을 기다리고 있습니다.';
         }
 
+        if ($latest->claim_status === 'PICKING_UP') {
+            return '판매자가 상품을 수거하고 있습니다. 물건을 확인한 뒤에 환불하거나 교환 상품을 보냅니다.';
+        }
+
         if ($latest->claim_status === 'COMPLETED' && in_array($latest->claim_type, ['CANCEL', 'RETURN'], true)) {
             return '환불이 완료되었습니다.';
         }
 
         if ($latest->claim_type === 'EXCHANGE' && $latest->claim_status === 'APPROVED') {
-            return '교환이 승인되었습니다.';
+            return '판매자가 상품을 확인했습니다. 교환 상품을 준비하고 있습니다.';
         }
 
         if ($latest->claim_type === 'EXCHANGE' && $latest->claim_status === 'COMPLETED') {
@@ -823,14 +1034,17 @@ class OrderService
             ->whereHas('items', fn ($query) => $query->where('store_id', $store->id))
             ->when($keyword !== '', function ($query) use ($store, $keyword) {
                 $term = '%'.addcslashes($keyword, '%_\\').'%';
-                $query->whereHas('items', fn ($items) => $items
-                    ->where('store_id', $store->id)
-                    ->where('product_name', 'ilike', $term));
+                $query->where(function ($inner) use ($store, $term) {
+                    $inner->where('order_number', 'ilike', $term)
+                        ->orWhereHas('items', fn ($items) => $items
+                            ->where('store_id', $store->id)
+                            ->where('product_name', 'ilike', $term));
+                });
             })
             ->when($status === 'PAID', fn ($query) => $query->where('order_status', 'PAID'))
             ->when($status === 'CLAIM', fn ($query) => $query->whereHas(
                 'claims',
-                fn ($claims) => $claims->where('claim_status', 'REQUESTED')->whereIn('claim_type', ['CANCEL', 'RETURN']),
+                fn ($claims) => $claims->whereIn('claim_status', ['REQUESTED', 'APPROVED', 'PICKING_UP'])->whereIn('claim_type', ['CANCEL', 'RETURN', 'EXCHANGE']),
             ))
             ->orderByDesc('ordered_at')
             ->get()
@@ -853,7 +1067,7 @@ class OrderService
 
         $summary = $this->sellerSummary($order);
         $code = $order->order_status;
-        $openClaim = $order->claims->contains(fn ($claim) => $claim->claim_status === 'REQUESTED');
+        $openClaim = $this->claimInProgress($order);
         $shipment = $order->shipments->firstWhere('shipment_type', 'OUTBOUND');
 
         return $summary + [
@@ -864,6 +1078,7 @@ class OrderService
             'shippingFee' => ProductView::money($order->shipping_fee),
             'productAmount' => ProductView::money($order->total_product_amount),
             'carrierId' => $shipment?->carrier_id,
+            'trackingNumber' => $shipment?->tracking_number,
             'shipmentStatus' => $shipment ? StatusLabel::name('shipment', $shipment->shipment_status) : null,
             'actions' => [
                 'approve' => $code === 'PAID' && ! $openClaim,
@@ -871,6 +1086,7 @@ class OrderService
                 'ready' => $code === 'PREPARING' && ! $shipment && ! $openClaim,
                 'ship' => $code === 'PREPARING' && $shipment?->shipment_status === 'PREPARING' && ! $openClaim,
                 'deliver' => $code === 'SHIPPING' && ! $openClaim,
+                'delay' => $shipment && ! in_array($code, ['DELIVERED', 'CONFIRMED', 'CANCELED'], true),
             ],
             'claims' => $order->claims->map(fn (OrderClaim $claim) => $this->presentClaim($claim))->values(),
         ];
@@ -984,6 +1200,9 @@ class OrderService
             'status' => StatusLabel::name('claim', $code),
             'statusCode' => $code,
             'reason' => $claim->reason_detail,
+            'reasonName' => $this->reasonLabel($claim->claim_type === 'CANCEL' ? 'cancel' : ($claim->claim_type === 'RETURN' ? 'return' : 'exchange'), (string) $claim->reason_code),
+            'pickup' => trim((string) $claim->pickup_address_line1.' '.(string) $claim->pickup_address_line2),
+            'fee' => ProductView::money($claim->shipping_fee_amount),
             'rejectReason' => $claim->reject_reason,
             'quantity' => $item?->quantity,
             'productName' => $orderItem?->product_name,
@@ -994,7 +1213,9 @@ class OrderService
             'additionalAmount' => $difference,
             'canApprove' => $code === 'REQUESTED',
             'canReject' => $code === 'REQUESTED',
-            'canComplete' => $claim->claim_type === 'EXCHANGE' && $code === 'APPROVED',
+            'canReceive' => $code === 'PICKING_UP' && in_array($claim->claim_type, ['RETURN', 'EXCHANGE'], true),
+            'canShip' => $claim->claim_type === 'EXCHANGE' && $code === 'APPROVED',
+            'canComplete' => false,
         ];
     }
 
@@ -1072,7 +1293,9 @@ class OrderService
             $sku->status = 'SOLD_OUT';
         }
 
+        $before = (int) $sku->getOriginal('stock_quantity');
         $sku->save();
+        StockLedger::write($sku, $before, '주문 결제');
     }
 
     private function restoreStock(ProductSku $sku, int $quantity): void
@@ -1083,7 +1306,9 @@ class OrderService
             $sku->status = 'ON_SALE';
         }
 
+        $before = (int) $sku->getOriginal('stock_quantity');
         $sku->save();
+        StockLedger::write($sku, $before, '취소·환불 재고 복원');
     }
 
     private function outboundShipment(Order $order, Store $store): Shipment
@@ -1138,6 +1363,203 @@ class OrderService
         }
 
         return $fee;
+    }
+
+    private function claimInProgress(Order $order): bool
+    {
+        return $order->claims->contains(fn ($claim) => ! in_array($claim->claim_status, ['REJECTED', 'COMPLETED'], true));
+    }
+
+    private function orderStore(Order $order): Store
+    {
+        $storeId = $order->items->first()?->store_id;
+        $store = $storeId ? Store::query()->find($storeId) : null;
+
+        if (! $store) {
+            throw ValidationException::withMessages(['order' => '판매자 상점을 찾을 수 없습니다.']);
+        }
+
+        return $store;
+    }
+
+    private function assertReasonCode(string $group, string $code): string
+    {
+        $codes = array_column($this->claimReasons()[$group] ?? [], 'code');
+
+        if (! in_array($code, $codes, true)) {
+            throw ValidationException::withMessages(['reason_code' => '사유를 선택해 주세요.']);
+        }
+
+        return $code;
+    }
+
+    private function reasonLabel(string $group, string $code): string
+    {
+        foreach ($this->claimReasons()[$group] ?? [] as $reason) {
+            if ($reason['code'] === $code) {
+                return $reason['label'];
+            }
+        }
+
+        return $code === 'BUYER' ? '구매자 요청' : $code;
+    }
+
+    private function reasonText(string $group, string $code, string $detail): string
+    {
+        $detail = trim($detail);
+
+        if ($code === 'OTHER' || $detail !== '') {
+            if (mb_strlen($detail) < 5) {
+                throw ValidationException::withMessages(['reason_detail' => '자세한 사유는 5자 이상 입력해 주세요.']);
+            }
+
+            return $detail;
+        }
+
+        return $this->reasonLabel($group, $code);
+    }
+
+    private function claimShippingFee(Policy $policy, string $type, string $reasonCode): int
+    {
+        if (in_array($reasonCode, ['DEFECT', 'WRONG', 'DAMAGED'], true)) {
+            return 0;
+        }
+
+        $fee = $type === 'RETURN' ? $policy->return_shipping_fee : $policy->exchange_shipping_fee;
+
+        return ProductView::money($fee);
+    }
+
+    private function pickupAddress(Order $order, ?array $pickup): array
+    {
+        $postal = trim((string) ($pickup['postal_code'] ?? $order->shipping_postal_code));
+        $line1 = trim((string) ($pickup['address_line1'] ?? $order->shipping_address_line1));
+        $line2 = trim((string) ($pickup['address_line2'] ?? $order->shipping_address_line2));
+
+        if ($postal === '' || $line1 === '') {
+            throw ValidationException::withMessages(['pickup' => '상품을 수거할 주소를 입력해 주세요.']);
+        }
+
+        return [
+            'postal_code' => $postal,
+            'address_line1' => $line1,
+            'address_line2' => $line2 !== '' ? $line2 : null,
+        ];
+    }
+
+    /**
+     * @param  array<int, array{order_item_id?:int, quantity?:int}>  $lines
+     * @return array<int, int>
+     */
+    private function claimLines(Order $order, array $lines): array
+    {
+        if ($lines === []) {
+            return $order->items->mapWithKeys(fn (OrderItem $item) => [$item->id => $item->quantity])->all();
+        }
+
+        $selected = [];
+
+        foreach ($lines as $line) {
+            $item = $order->items->firstWhere('id', (int) ($line['order_item_id'] ?? 0));
+            $quantity = (int) ($line['quantity'] ?? 0);
+
+            if (! $item || $quantity < 1 || $quantity > $item->quantity) {
+                throw ValidationException::withMessages(['items' => '환불할 상품과 수량을 다시 확인해 주세요.']);
+            }
+
+            $selected[$item->id] = $quantity;
+        }
+
+        if ($selected === []) {
+            throw ValidationException::withMessages(['items' => '환불할 상품을 선택해 주세요.']);
+        }
+
+        return $selected;
+    }
+
+    private function refundReturnedItems(Order $order, OrderClaim $claim): void
+    {
+        $claim->load('items.orderItem');
+        $payment = $order->payments()->lockForUpdate()->latest('id')->first();
+
+        if (! $payment || ! in_array($payment->payment_status, ['PAID', 'CANCELED'], true)) {
+            throw ValidationException::withMessages(['payment' => '결제 완료된 주문만 환불할 수 있습니다.']);
+        }
+
+        $itemAmount = 0;
+        $coversAll = true;
+
+        foreach ($order->items as $item) {
+            $claimItem = $claim->items->firstWhere('order_item_id', $item->id);
+            $quantity = (int) ($claimItem?->quantity ?? 0);
+
+            if ($quantity < $item->quantity) {
+                $coversAll = false;
+            }
+
+            $itemAmount += ProductView::money($item->unit_price) * $quantity;
+        }
+
+        $fee = ProductView::money($claim->shipping_fee_amount);
+        $shippingBack = $coversAll ? ProductView::money($order->shipping_fee) : 0;
+        $amount = max(0, $itemAmount + $shippingBack - $fee);
+        $already = ProductView::money($payment->refunds()->sum('refund_amount'));
+        $refundable = max(0, ProductView::money($payment->payment_amount) - $already);
+        $amount = min($amount, $refundable);
+
+        $result = null;
+
+        if ($amount > 0) {
+            $result = $this->gateway->refund([
+                'transactionId' => (string) $payment->transaction_id,
+                'orderNumber' => $order->order_number,
+                'amount' => $amount,
+                'reason' => $claim->reason_detail ?: '반품 환불',
+            ]);
+
+            if (! $result->successful) {
+                throw ValidationException::withMessages([
+                    'payment' => $result->message ?: '환불에 실패했습니다. 상품 확인은 취소되지 않았으니 다시 시도해 주세요.',
+                ]);
+            }
+
+            Refund::query()->create([
+                'payment_id' => $payment->id,
+                'order_claim_id' => $claim->id,
+                'refund_amount' => $amount,
+                'refund_status' => 'COMPLETED',
+                'reason' => $claim->reason_detail,
+                'refunded_at' => now(),
+                'pg_refund_transaction_id' => $result->transactionId,
+            ]);
+        }
+
+        if ($amount >= $refundable && $refundable > 0) {
+            $payment->forceFill([
+                'payment_status' => 'CANCELED',
+                'canceled_at' => now(),
+            ])->save();
+        }
+
+        foreach ($claim->items as $claimItem) {
+            $sku = ProductSku::query()->whereKey($claimItem->orderItem?->product_sku_id)->lockForUpdate()->first();
+
+            if ($sku) {
+                $this->restoreStock($sku, (int) $claimItem->quantity);
+            }
+
+            if ($claimItem->orderItem && (int) $claimItem->quantity >= (int) $claimItem->orderItem->quantity) {
+                $claimItem->orderItem->forceFill(['item_status' => 'RETURNED'])->save();
+            }
+        }
+
+        $claim->forceFill([
+            'claim_status' => 'COMPLETED',
+            'completed_at' => now(),
+            'seller_response' => $amount > 0
+                ? '상품을 확인하고 '.number_format($amount).'원을 환불했습니다.'
+                : '상품을 확인했습니다. 반품 배송비를 빼면 환불할 금액이 없습니다.',
+        ])->save();
     }
 
     private function assertReason(string $reason, string $label): string
@@ -1252,9 +1674,7 @@ class OrderService
 
     private function guardOpenClaim(Order $order): void
     {
-        $open = $order->claims->contains(fn ($claim) => $claim->claim_status === 'REQUESTED');
-
-        if ($open) {
+        if ($this->claimInProgress($order)) {
             throw ValidationException::withMessages(['order' => '처리 중인 요청이 있습니다.']);
         }
     }

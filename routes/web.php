@@ -53,6 +53,8 @@ Route::middleware('auth:buyer')->group(function () {
     Route::post('/checkout/release', [CheckoutController::class, 'release'])->name('checkout.release');
     Route::get('/checkout/success', [CheckoutController::class, 'success'])->name('checkout.success');
     Route::get('/checkout/fail', [CheckoutController::class, 'fail'])->name('checkout.fail');
+    Route::get('/orders/{order}', [BuyerOrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{order}/confirm', [BuyerOrderController::class, 'confirm'])->name('orders.confirm');
     Route::post('/orders/{order}/cancel', [BuyerOrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('/orders/{order}/exchange', [BuyerOrderController::class, 'exchange'])->name('orders.exchange');
     Route::post('/orders/{order}/return', [BuyerOrderController::class, 'returnOrder'])->name('orders.return');

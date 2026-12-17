@@ -39,7 +39,7 @@ const search = () => {
                 </div>
             </div>
             <form class="mt-4 flex gap-2" @submit.prevent="search">
-                <input v-model="form.q" type="search" placeholder="상품명 검색" class="h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 px-4 text-sm outline-none focus:border-brand">
+                <input v-model="form.q" type="search" placeholder="상품명 또는 주문번호" class="h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 px-4 text-sm outline-none focus:border-brand">
                 <button type="submit" class="h-11 rounded-lg bg-brand px-4 text-sm font-bold text-white">검색</button>
             </form>
         </section>

@@ -7,6 +7,7 @@ import Login from './pages/Login.vue';
 import Register from './pages/Register.vue';
 import Withdraw from './pages/Withdraw.vue';
 import Profile from './pages/Profile.vue';
+import BuyerOrder from './pages/BuyerOrder.vue';
 import ProductDetail from './pages/ProductDetail.vue';
 import Checkout from './pages/Checkout.vue';
 import Cart from './pages/Cart.vue';
@@ -28,6 +29,7 @@ const pages = {
     Register,
     Withdraw,
     Profile,
+    BuyerOrder,
     ProductDetail,
     Checkout,
     Cart,
