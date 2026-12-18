@@ -95,7 +95,10 @@ const remove = async (review) => {
                     </a>
                 </div>
             </div>
-            <p class="mt-2 text-sm text-neutral-500">평균 {{ stats.rating || 0 }}점 · 후기 {{ stats.count }}개 · <span v-for="star in stats.stars" :key="star.star">{{ star.star }}점 {{ star.count }} </span></p>
+            <p class="mt-2 text-sm text-neutral-500">평균 {{ stats.rating || 0 }}점 · 후기 {{ stats.count }}개</p>
+            <div class="mt-3 flex flex-wrap gap-2 text-sm">
+                <span v-for="star in stats.stars" :key="star.star" class="rounded-lg bg-neutral-100 px-3 py-1.5 text-neutral-700">{{ star.star }}점 {{ star.count }}</span>
+            </div>
         </section>
 
         <section class="mt-4 rounded-2xl border border-neutral-200 bg-white p-6">

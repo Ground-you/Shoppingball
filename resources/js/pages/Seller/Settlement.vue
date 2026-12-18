@@ -19,7 +19,7 @@ const won = (value) => `${Number(value || 0).toLocaleString('ko-KR')}원`;
     <SellerShell :account="account" :section="section">
         <section class="rounded-2xl border border-neutral-200 bg-white p-6">
             <h1 class="text-[22px] font-bold">정산</h1>
-            <p class="mt-2 text-sm text-neutral-500">플랫폼 수수료 {{ feeRate }}%는 상품 금액에만 붙습니다. 배송비는 수수료에서 빠집니다. 정산 계좌는 판매자 정보에서 바꿉니다. {{ bank }} {{ holder }}</p>
+            <p class="mt-2 text-sm text-neutral-500">플랫폼 수수료 {{ feeRate }}%는 상품 금액에만 붙습니다. 배송비는 수수료에서 빠집니다.</p>
             <form class="mt-4 flex gap-2" method="get" action="/seller/settlement">
                 <input name="month" type="month" :value="month" class="h-10 rounded-lg border border-neutral-300 px-3">
                 <button class="h-10 rounded-lg bg-brand px-4 text-sm font-bold text-white">조회</button>
