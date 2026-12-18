@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import axios from 'axios';
 import StoreHeader from '../components/StoreHeader.vue';
+import ReviewStars from '../components/ReviewStars.vue';
 
 const props = defineProps({
     shortcuts: { type: Array, default: () => [] },
@@ -18,7 +19,6 @@ const props = defineProps({
 
 const items = ref(props.products.map((product) => ({ ...product })));
 const won = (value) => `${Number(value).toLocaleString('ko-KR')}원`;
-const ratingLabel = (product) => (product.reviews ? Number(product.rating).toFixed(1) : '0');
 const reviewLabel = (product) => (product.reviews ? `${Number(product.reviews).toLocaleString('ko-KR')}개` : '리뷰없음');
 const link = (extra) => {
     const params = new URLSearchParams();
@@ -84,7 +84,10 @@ const wish = async (product) => {
                     <a :href="product.href" class="block">
                         <h2 class="mt-2 line-clamp-2 text-sm">{{ product.name }}</h2>
                         <p class="mt-1 text-sm font-bold"><span v-if="product.discount" class="mr-1 text-brand">{{ product.discount }}%</span>{{ won(product.price) }}</p>
-                        <p class="mt-1 text-xs text-amber-500">★ {{ ratingLabel(product) }} <span class="text-neutral-400">({{ reviewLabel(product) }})</span></p>
+                        <p class="mt-1 flex items-center gap-1 text-xs">
+                            <ReviewStars :value="Number(product.rating) || 0" size="text-xs" />
+                            <span class="text-neutral-400">({{ reviewLabel(product) }})</span>
+                        </p>
                     </a>
                 </article>
             </div>

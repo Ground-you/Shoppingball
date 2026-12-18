@@ -186,8 +186,8 @@ const buy = async () => {
                     <span v-if="discount" class="mr-2 text-brand">{{ discount }}%</span>{{ won(salePrice) }}
                 </p>
                 <p v-if="regularPrice > salePrice" class="text-sm text-neutral-400 line-through">{{ won(regularPrice) }}</p>
-                <a href="#reviews" class="mt-2 inline-flex items-center gap-1 text-sm text-amber-500">
-                    ★ {{ product.reviewCount ? Number(product.rating).toFixed(1) : '0' }}
+                <a href="#reviews" class="mt-2 inline-flex items-center gap-1 text-sm">
+                    <ReviewStars :value="Number(product.rating) || 0" size="text-sm" />
                     <span class="text-neutral-400">({{ product.reviewCount ? `${Number(product.reviewCount).toLocaleString('ko-KR')}개` : '리뷰없음' }})</span>
                 </a>
 

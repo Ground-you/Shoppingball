@@ -1,4 +1,6 @@
 <script setup>
+import ReviewStars from './ReviewStars.vue';
+
 defineProps({
     product: {
         type: Object,
@@ -36,6 +38,9 @@ const badgeClass = (badge) => {
             <span v-if="product.discount > 0" class="mr-1 text-brand">{{ product.discount }}%</span>{{ won(product.price) }}
         </p>
         <p v-if="product.originalPrice > product.price" class="text-[11px] line-through" :class="dark ? 'text-white/50' : 'text-neutral-400'">{{ won(product.originalPrice) }}</p>
-        <p class="mt-1 text-[11px] text-amber-500">★ {{ product.reviews ? Number(product.rating).toFixed(1) : '0' }} <span :class="dark ? 'text-white/50' : 'text-neutral-400'">({{ product.reviews ? `${Number(product.reviews).toLocaleString('ko-KR')}개` : '리뷰없음' }})</span></p>
+        <p class="mt-1 flex items-center gap-1 text-[11px]">
+            <ReviewStars :value="Number(product.rating) || 0" size="text-[11px]" />
+            <span :class="dark ? 'text-white/50' : 'text-neutral-400'">({{ product.reviews ? `${Number(product.reviews).toLocaleString('ko-KR')}개` : '리뷰없음' }})</span>
+        </p>
     </component>
 </template>
