@@ -16,7 +16,6 @@ const items = [
     { id: 'inventory', label: '재고 관리', href: '/seller/inventory' },
     { id: 'settlement', label: '정산', href: '/seller/settlement' },
     { id: 'stats', label: '판매 통계', href: '/seller/stats' },
-    { id: 'staff', label: '직원 계정', href: '/seller/staff' },
 ];
 
 const logout = async () => {
