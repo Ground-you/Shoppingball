@@ -182,15 +182,14 @@ const buy = async () => {
                     <p>{{ store.name }}</p>
                 </div>
                 <h1 class="mt-2 text-[26px] font-bold leading-snug">{{ product.name }}</h1>
-                <a v-if="reviews && product.reviewCount" href="#reviews" class="mt-2 inline-flex items-center gap-1.5 text-sm">
-                    <ReviewStars :value="product.rating" />
-                    <span class="font-bold">{{ Number(product.rating).toFixed(1) }}</span>
-                    <span class="text-neutral-400">후기 {{ product.reviewCount.toLocaleString('ko-KR') }}개</span>
-                </a>
                 <p class="mt-4 text-[28px] font-bold">
                     <span v-if="discount" class="mr-2 text-brand">{{ discount }}%</span>{{ won(salePrice) }}
                 </p>
                 <p v-if="regularPrice > salePrice" class="text-sm text-neutral-400 line-through">{{ won(regularPrice) }}</p>
+                <a href="#reviews" class="mt-2 inline-flex items-center gap-1 text-sm text-amber-500">
+                    ★ {{ product.reviewCount ? Number(product.rating).toFixed(1) : '0' }}
+                    <span class="text-neutral-400">({{ product.reviewCount ? `${Number(product.reviewCount).toLocaleString('ko-KR')}개` : '리뷰없음' }})</span>
+                </a>
 
                 <p class="mt-6 text-sm font-bold">옵션 선택</p>
                 <ul class="mt-2 space-y-2">
@@ -218,10 +217,14 @@ const buy = async () => {
                 </ul>
 
                 <div class="mt-4 flex gap-2">
-                    <input v-model.number="quantity" type="number" min="1" :max="Math.max(maxQuantity, 1)" :disabled="!canBuy" class="h-12 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand disabled:bg-neutral-100 disabled:text-neutral-400" @change="clampQuantity" @blur="clampQuantity">
+                    <input v-model.number="quantity" type="number" min="1" :max="Math.max(maxQuantity, 1)" :disabled="!canBuy" class="qty-box h-12 rounded-lg border border-neutral-300 outline-none focus:border-brand disabled:bg-neutral-100 disabled:text-neutral-400" @change="clampQuantity" @blur="clampQuantity">
                     <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:cursor-not-allowed disabled:opacity-40" :disabled="adding || !canBuy" @click="addToCart">장바구니</button>
-                    <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white disabled:cursor-not-allowed disabled:bg-neutral-300" :disabled="!canBuy" @click="buy">{{ canBuy ? '구매하기' : '품절' }}</button>
-                    <button v-if="!preview" type="button" class="h-12 rounded-lg border border-neutral-300 px-4 text-sm" @click="toggleWish">{{ wished ? '관심상품 해제' : '관심상품' }}</button>
+                    <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white disabled:cursor-not-allowed disabled:bg-neutral-300" :disabled="adding || !canBuy" @click="buy">{{ canBuy ? '구매하기' : '품절' }}</button>
+                    <button v-if="!preview" type="button" class="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-neutral-300" :aria-label="wished ? '찜 해제' : '찜'" @click="toggleWish">
+                        <svg viewBox="0 0 24 24" class="h-6 w-6" :class="wished ? 'fill-red-500 stroke-red-500' : 'fill-none stroke-neutral-800'" stroke-width="1.8">
+                            <path d="M12 20s-7-4.35-9.33-8.17C1.06 9.2 2.2 5.5 5.46 4.5c2.06-.64 4.02.16 5.2 1.84L12 8.2l1.34-1.86c1.18-1.68 3.14-2.48 5.2-1.84 3.26 1 4.4 4.7 2.79 7.33C19 15.65 12 20 12 20z" />
+                        </svg>
+                    </button>
                 </div>
                 <p v-if="cartMessage" class="mt-2 text-sm" :class="cartError ? 'text-brand' : 'text-neutral-600'" role="status">
                     {{ cartMessage }}
@@ -302,6 +305,19 @@ const buy = async () => {
 </template>
 
 <style>
+.qty-box {
+    width: 2.75rem;
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
+    text-align: center;
+    appearance: textfield;
+}
+.qty-box::-webkit-outer-spin-button,
+.qty-box::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
 .product-detail {
     line-height: 1.6;
     min-width: 0;

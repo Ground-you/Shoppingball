@@ -30,16 +30,11 @@ class HomeController extends Controller
                     'name' => $buyer->buyer_name,
                     'nickname' => $buyer->nickname,
                 ] : null,
-                'shortcuts' => ['오늘도착', '신선마켓', '골드딜', '기획전', '해외직구', '브랜드특가'],
+                'shortcuts' => [],
                 'categories' => ['패션의류', '뷰티', '식품', '주방용품', '생활용품', '가전디지털', '스포츠', '완구', '반려용품', '자동차용품'],
                 'banner' => $catalog['banner'],
                 'adminBanners' => $this->banners('MAIN'),
                 'popups' => $this->banners('POPUP'),
-                'sideCards' => [
-                    ['title' => '로그인하고 혜택 받기', 'body' => '가입 즉시 쓸 수 있는 할인 쿠폰을 보여 드립니다.', 'action' => '로그인'],
-                    ['title' => '오늘도착', 'body' => '밤 12시 전 주문하면 내일 도착하는 상품만 모았습니다.', 'action' => '상품 보기'],
-                    ['title' => '골드딜', 'body' => '오늘 23:59까지 수량이 한정된 딜입니다.', 'action' => '남은 시간 02:14:33'],
-                ],
                 'sections' => $sections->values(),
             ],
         ]);

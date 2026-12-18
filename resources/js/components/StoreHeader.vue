@@ -34,15 +34,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener('cart-updated', loadCartCount));
 
-const shortcutLinks = {
-    오늘도착: '/products?sort=latest',
-    신선마켓: '/products?category=' + encodeURIComponent('식품'),
-    골드딜: '/products?sort=price_asc',
-    기획전: '/products',
-    해외직구: '/products?sort=popular',
-    브랜드특가: '/products?sort=rating',
-};
-
 const logout = async () => {
     const { data } = await axios.post('/logout');
     window.location.href = data.redirect;
@@ -91,10 +82,7 @@ const logout = async () => {
                     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
                     카테고리
                 </a>
-                <a v-if="buyer" href="/wishes" class="shrink-0 text-neutral-700">관심상품</a>
-                <a v-for="item in shortcuts" :key="item" :href="shortcutLinks[item] || '/products'" class="shrink-0 text-neutral-700">
-                    {{ item }}
-                </a>
+                <a v-if="buyer" href="/wishes" class="shrink-0 text-neutral-700">찜 목록</a>
             </div>
         </div>
     </header>

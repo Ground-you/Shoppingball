@@ -18,6 +18,8 @@ const props = defineProps({
 
 const items = ref(props.products.map((product) => ({ ...product })));
 const won = (value) => `${Number(value).toLocaleString('ko-KR')}원`;
+const ratingLabel = (product) => (product.reviews ? Number(product.rating).toFixed(1) : '0');
+const reviewLabel = (product) => (product.reviews ? `${Number(product.reviews).toLocaleString('ko-KR')}개` : '리뷰없음');
 const link = (extra) => {
     const params = new URLSearchParams();
     if (props.q) params.set('q', props.q);
@@ -32,8 +34,13 @@ const wish = async (product) => {
         window.location.href = '/login';
         return;
     }
+
     const { data } = await axios.post('/wishes', { product_id: product.productId });
     product.wished = data.wished;
+
+    if (props.wishes && !data.wished) {
+        items.value = items.value.filter((item) => item.productId !== product.productId);
+    }
 };
 </script>
 
@@ -41,7 +48,7 @@ const wish = async (product) => {
     <div class="min-h-screen bg-white text-ink">
         <StoreHeader :shortcuts="shortcuts" :buyer="buyer" />
         <main class="mx-auto max-w-[1160px] px-5 py-8">
-            <h1 class="text-2xl font-bold">{{ wishes ? '관심상품' : '상품목록' }}</h1>
+            <h1 class="text-2xl font-bold">{{ wishes ? '찜 목록' : '상품목록' }}</h1>
             <div v-if="!wishes" class="mt-4 flex flex-wrap gap-2 text-sm">
                 <a :href="link({ sort: 'latest' })" class="rounded-full border px-3 py-1" :class="sort === 'latest' ? 'border-brand text-brand' : 'border-neutral-200'">최신순</a>
                 <a :href="link({ sort: 'popular' })" class="rounded-full border px-3 py-1" :class="sort === 'popular' ? 'border-brand text-brand' : 'border-neutral-200'">인기순</a>
@@ -63,13 +70,22 @@ const wish = async (product) => {
             <p v-if="!items.length" class="mt-10 text-sm text-neutral-500">보여 줄 상품이 없습니다.</p>
             <div class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                 <article v-for="product in items" :key="product.id">
+                    <div class="relative">
+                        <a :href="product.href" class="block">
+                            <img v-if="product.image" :src="product.image" :alt="product.name" class="aspect-square w-full rounded-xl border border-neutral-300 object-cover">
+                            <div v-else class="grid aspect-square place-items-center rounded-xl bg-neutral-100 text-xs text-neutral-400">이미지 없음</div>
+                        </a>
+                        <button type="button" class="absolute top-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-white/90" :aria-label="product.wished ? '찜 해제' : '찜'" @click="wish(product)">
+                            <svg viewBox="0 0 24 24" class="h-5 w-5" :class="product.wished ? 'fill-red-500 stroke-red-500' : 'fill-none stroke-neutral-700'" stroke-width="1.8">
+                                <path d="M12 20s-7-4.35-9.33-8.17C1.06 9.2 2.2 5.5 5.46 4.5c2.06-.64 4.02.16 5.2 1.84L12 8.2l1.34-1.86c1.18-1.68 3.14-2.48 5.2-1.84 3.26 1 4.4 4.7 2.79 7.33C19 15.65 12 20 12 20z" />
+                            </svg>
+                        </button>
+                    </div>
                     <a :href="product.href" class="block">
-                        <img v-if="product.image" :src="product.image" :alt="product.name" class="aspect-square w-full rounded-xl border border-neutral-300 object-cover">
-                        <div v-else class="grid aspect-square place-items-center rounded-xl bg-neutral-100 text-xs text-neutral-400">이미지 없음</div>
                         <h2 class="mt-2 line-clamp-2 text-sm">{{ product.name }}</h2>
                         <p class="mt-1 text-sm font-bold"><span v-if="product.discount" class="mr-1 text-brand">{{ product.discount }}%</span>{{ won(product.price) }}</p>
+                        <p class="mt-1 text-xs text-amber-500">★ {{ ratingLabel(product) }} <span class="text-neutral-400">({{ reviewLabel(product) }})</span></p>
                     </a>
-                    <button type="button" class="mt-1 text-xs text-neutral-500" @click="wish(product)">{{ product.wished ? '관심상품 해제' : '관심상품' }}</button>
                 </article>
             </div>
         </main>

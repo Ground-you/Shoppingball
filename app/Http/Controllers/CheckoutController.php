@@ -33,8 +33,7 @@ class CheckoutController extends Controller
 
         $store = null;
         $items = [];
-        // 다른 구매자가 결제 진행 중이라 잡혀 있는 수량 (내 결제 대기분은 제외)
-        $held = StockReservation::reserved(array_keys($lines), $buyer->id);
+        $own = StockReservation::own($buyer->id);
 
         foreach ($lines as $skuId => $quantity) {
             $sku = $skus->get($skuId);
@@ -44,7 +43,9 @@ class CheckoutController extends Controller
             abort_if($store && $store->id !== $product->store->id, 404);
             $store = $product->store;
 
-            $remaining = StockReservation::available($sku, $held);
+            $mine = (int) ($own[$sku->id] ?? 0);
+            $remaining = (int) $sku->stock_quantity + $mine;
+            $openedByBuyer = $sku->status === 'SOLD_OUT' && $mine > 0;
 
             $items[] = [
                 'skuId' => $sku->id,
@@ -52,8 +53,8 @@ class CheckoutController extends Controller
                 'option' => $sku->option_name,
                 'unitPrice' => ProductView::skuSale($product, $sku),
                 'stock' => $remaining,
-                'soldOut' => $sku->status !== 'ON_SALE' || $remaining < 1,
-                'holding' => $sku->status === 'ON_SALE' && $sku->stock_quantity > 0 && $remaining < 1,
+                'soldOut' => ($sku->status !== 'ON_SALE' && ! $openedByBuyer) || $remaining < 1,
+                'holding' => false,
                 'image' => ($product->images->firstWhere('is_main', true) ?? $product->images->first())?->image_url,
                 'quantity' => max(1, min($quantity, max($remaining, 1))),
             ];

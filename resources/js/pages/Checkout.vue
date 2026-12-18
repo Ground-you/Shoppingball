@@ -47,8 +47,8 @@ const shippingFee = computed(() => {
 const total = computed(() => productAmount.value + shippingFee.value);
 // 0원 주문은 토스 결제창(0원 결제 불가)을 거치지 않고 바로 주문된다.
 const isFree = computed(() => total.value <= 0);
-// 결제를 시작하기 전에 이 화면을 떠나면(뒤로 가기, 탭 닫기) 잡아 둔 수량을 바로 풀어 준다.
-// 결제창이 열린 뒤에는 토스가 다른 주소로 이동할 수 있으므로 풀지 않고, 결제 성공·실패·취소 때 서버가 푼다.
+// 결제를 시작하기 전에 이 화면을 떠나면(뒤로 가기, 탭 닫기) 빼 둔 재고를 바로 되돌린다.
+// 결제창이 열린 뒤에는 토스가 다른 주소로 이동할 수 있으므로 되돌리지 않고, 결제 성공·실패·취소 때 서버가 정리한다.
 let paymentStarted = false;
 const releaseOnLeave = () => {
     if (paymentStarted) {
@@ -232,7 +232,7 @@ const submit = async () => {
                             <p v-if="item.soldOut" class="mt-1 text-sm text-brand">{{ item.holding ? '다른 구매자가 결제를 진행 중입니다. 취소되면 다시 구매할 수 있어요.' : '품절된 상품입니다.' }}</p>
                             <label v-else class="mt-2 flex items-center gap-2 text-sm">
                                 <span class="font-medium">수량</span>
-                                <input v-model.number="form.items[index].quantity" type="number" min="1" :max="item.stock" class="h-10 w-24 rounded-lg border border-neutral-300 px-3 outline-none focus:border-brand">
+                                <input v-model.number="form.items[index].quantity" type="number" min="1" max="99" :max="Math.min(item.stock, 99)" class="qty-box h-10 rounded-lg border border-neutral-300 outline-none focus:border-brand">
                             </label>
                         </div>
                     </li>
@@ -306,3 +306,18 @@ const submit = async () => {
         </div>
     </div>
 </template>
+
+<style>
+.qty-box {
+    width: 2.75rem;
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
+    text-align: center;
+    appearance: textfield;
+}
+.qty-box::-webkit-outer-spin-button,
+.qty-box::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+</style>

@@ -61,8 +61,8 @@ class OrderService
         return DB::transaction(function () use ($buyer, $quantities, $address, $paymentKey, $deferCharge) {
             // 교착 방지를 위해 id 순서대로 잠근다.
             $skus = ProductSku::query()->whereIn('id', array_keys($quantities))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            // 다른 구매자가 결제 진행 중이라 잡아 둔 수량 (내 결제 대기분은 제외)
-            $held = StockReservation::reserved(array_keys($quantities), $buyer->id);
+            // 이 구매자가 결제 화면에서 이미 빼 둔 수량은 다시 살 수 있는 수량에 포함한다.
+            $own = StockReservation::own($buyer->id);
             $store = null;
             $rows = [];
             $productAmount = 0;
@@ -78,6 +78,9 @@ class OrderService
                 $product = $sku->product;
                 $itemStore = $product?->store;
 
+                $mine = (int) ($own[$sku->id] ?? 0);
+                $openedByBuyer = $sku->status === 'SOLD_OUT' && $mine > 0;
+
                 if (
                     ! $product
                     || ! $itemStore
@@ -85,7 +88,7 @@ class OrderService
                     || $product->sale_status !== 'ON_SALE'
                     || $product->approval_status !== 'APPROVED'
                     || $itemStore->operation_status !== 'OPEN'
-                    || $sku->status !== 'ON_SALE'
+                    || ($sku->status !== 'ON_SALE' && ! $openedByBuyer)
                 ) {
                     throw ValidationException::withMessages(['sku' => '지금 구매할 수 없는 상품이 있습니다: '.($product?->product_name ?? '알 수 없는 상품')]);
                 }
@@ -97,17 +100,14 @@ class OrderService
                 $store = $itemStore;
 
                 $label = $product->product_name.' '.$sku->option_name;
+                $sellable = (int) $sku->stock_quantity + $mine;
 
-                if ($sku->stock_quantity < 1) {
+                if ($sellable < 1) {
                     throw ValidationException::withMessages(['quantity' => '품절된 상품입니다: '.$label]);
                 }
 
-                if ($sku->stock_quantity < $quantity) {
-                    throw ValidationException::withMessages(['quantity' => '재고가 부족합니다. (남은 수량 '.$sku->stock_quantity.'개): '.$label]);
-                }
-
-                if (StockReservation::available($sku, $held) < $quantity) {
-                    throw ValidationException::withMessages(['quantity' => '다른 구매자가 결제를 진행 중입니다. 잠시 후 다시 시도해 주세요: '.$label]);
+                if ($sellable < $quantity) {
+                    throw ValidationException::withMessages(['quantity' => '재고가 부족합니다. (남은 수량 '.$sellable.'개): '.$label]);
                 }
 
                 $unit = ProductView::skuSale($product, $sku);
@@ -156,8 +156,8 @@ class OrderService
             ];
 
             if ($deferCharge) {
-                // 결제창이 열려 있는 동안(마감 시각까지) 이 상품들의 재고를 계속 잡아 둔다.
-                StockReservation::touch($buyer->id, $quantities);
+                // 결제창에 넘긴 수량과 결제 화면에서 빼 둔 수량을 맞춘다.
+                StockReservation::hold($buyer->id, $quantities);
 
                 // 같은 상품 구성의 결제대기 주문이 있으면 새로 만들지 않고 갱신한다.
                 $pending = Order::query()
@@ -214,12 +214,9 @@ class OrderService
                 'paid_at' => now(),
             ]);
 
-            foreach ($rows as $row) {
-                $this->takeStock($row['sku'], $row['quantity']);
-            }
+            StockReservation::consume($buyer->id, $quantities);
 
             $this->clearCart($buyer->id, $skuIds);
-            StockReservation::release($buyer->id);
 
             return $order;
         });
@@ -285,24 +282,17 @@ class OrderService
 
                 $locked->load('items');
 
-                foreach ($locked->items as $item) {
-                    $sku = ProductSku::query()->whereKey($item->product_sku_id)->lockForUpdate()->first();
-
-                    if (! $sku || $sku->stock_quantity < $item->quantity) {
-                        throw new \RuntimeException('stock');
-                    }
-                }
+                $paidQuantities = [];
 
                 foreach ($locked->items as $item) {
-                    $sku = ProductSku::query()->whereKey($item->product_sku_id)->lockForUpdate()->first();
-                    $this->takeStock($sku, (int) $item->quantity);
+                    $paidQuantities[(int) $item->product_sku_id] = (int) $item->quantity;
                 }
+
+                // 결제 화면에서 이미 뺀 재고는 유지하고, 화면 기록만 지운다.
+                StockReservation::consume((int) $locked->buyer_id, $paidQuantities, true);
 
                 $locked->order_status = 'PAID';
                 $locked->save();
-
-                // 결제가 끝났으니 잡아 둔 재고는 풀고(실제 재고는 위에서 줄였다)
-                StockReservation::release((int) $locked->buyer_id);
 
                 $this->clearCart((int) $locked->buyer_id, $locked->items->pluck('product_sku_id')->all());
 

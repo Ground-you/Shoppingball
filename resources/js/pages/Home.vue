@@ -16,33 +16,33 @@ const props = defineProps({
 const defaultSlides = [
     {
         image: props.banner.image,
-        eyebrow: props.banner.eyebrow,
-        title: props.banner.title,
+        eyebrow: '상품목록',
+        title: ['판매 중인 상품을', '둘러보세요'],
         href: '/products',
     },
     {
-        image: '/images/products/headphones.jpg',
-        eyebrow: '오늘도착',
-        title: ['새로 올라온 상품을', '먼저 둘러보세요'],
-        href: '/products?sort=latest',
+        image: '/images/products/shirt.jpg',
+        eyebrow: '패션의류',
+        title: ['코튼 셔츠를', '둘러보세요'],
+        href: '/products?category=' + encodeURIComponent('패션의류'),
     },
     {
         image: '/images/products/skincare.jpg',
-        eyebrow: '골드딜',
-        title: ['오늘 낮은 가격부터', '골라 보세요'],
-        href: '/products?sort=price_asc',
+        eyebrow: '뷰티',
+        title: ['스킨케어를', '둘러보세요'],
+        href: '/products?category=' + encodeURIComponent('뷰티'),
     },
     {
         image: '/images/products/coffee.jpg',
-        eyebrow: '신선마켓',
-        title: ['식품 카테고리만', '모아 봤습니다'],
+        eyebrow: '식품',
+        title: ['커피와 식빵을', '둘러보세요'],
         href: '/products?category=' + encodeURIComponent('식품'),
     },
     {
-        image: '/images/products/mouse.jpg',
-        eyebrow: '인기 상품',
-        title: ['많이 주문한 상품', '순서로 봅니다'],
-        href: '/products?sort=popular',
+        image: '/images/products/headphones.jpg',
+        eyebrow: '가전디지털',
+        title: ['무선 헤드폰을', '둘러보세요'],
+        href: '/products?category=' + encodeURIComponent('가전디지털'),
     },
 ];
 
@@ -75,22 +75,9 @@ const closePopup = (item, forToday = false) => {
 };
 
 const index = ref(0);
-const now = ref(Date.now());
 let slideTimer;
-let clockTimer;
 
-const slide = computed(() => slides[index.value]);
 const pageLabel = computed(() => `${index.value + 1} / ${slides.length}`);
-const countdown = computed(() => {
-    const end = new Date();
-    end.setHours(24, 0, 0, 0);
-    const seconds = Math.max(0, Math.floor((end.getTime() - now.value) / 1000));
-    const hours = String(Math.floor(seconds / 3600)).padStart(2, '0');
-    const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
-    const remain = String(seconds % 60).padStart(2, '0');
-
-    return `${hours}:${minutes}:${remain}`;
-});
 
 const move = (step) => {
     index.value = (index.value + step + slides.length) % slides.length;
@@ -98,14 +85,10 @@ const move = (step) => {
 
 onMounted(() => {
     slideTimer = setInterval(() => move(1), 5000);
-    clockTimer = setInterval(() => {
-        now.value = Date.now();
-    }, 1000);
 });
 
 onBeforeUnmount(() => {
     clearInterval(slideTimer);
-    clearInterval(clockTimer);
 });
 </script>
 
@@ -113,7 +96,7 @@ onBeforeUnmount(() => {
     <div class="min-h-screen bg-white text-ink">
         <StoreHeader :shortcuts="shortcuts" :buyer="buyer" />
 
-        <main class="mx-auto grid max-w-[1160px] gap-4 px-5 py-5 lg:grid-cols-[210px_minmax(0,1fr)_230px]">
+        <main class="mx-auto grid max-w-[1160px] gap-4 px-5 py-5 lg:grid-cols-[210px_minmax(0,1fr)]">
             <aside class="hidden overflow-hidden rounded-2xl border border-neutral-200 lg:block">
                 <ul>
                     <li v-for="category in categories" :key="category">
@@ -143,23 +126,6 @@ onBeforeUnmount(() => {
                 </div>
             </section>
 
-            <aside class="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
-                <article class="rounded-2xl border border-neutral-200 p-4">
-                    <h2 class="text-sm font-bold">{{ buyer ? '마이쇼핑' : '로그인하고 혜택 받기' }}</h2>
-                    <p class="mt-2 text-[12px] leading-5 text-neutral-500">{{ buyer ? '주문, 배송지, 회원 정보를 여기서 봅니다.' : '가입하면 주문과 배송지를 저장할 수 있습니다.' }}</p>
-                    <a :href="buyer ? '/mypage' : '/login'" class="mt-3 inline-block text-[12px] font-bold text-brand">{{ buyer ? '마이쇼핑' : '로그인' }}</a>
-                </article>
-                <article class="rounded-2xl border border-neutral-200 p-4">
-                    <h2 class="text-sm font-bold">오늘도착</h2>
-                    <p class="mt-2 text-[12px] leading-5 text-neutral-500">새로 올라온 상품부터 보여 드립니다.</p>
-                    <a href="/products?sort=latest" class="mt-3 inline-block text-[12px] font-bold text-brand">상품 보기</a>
-                </article>
-                <article class="rounded-2xl border border-neutral-200 p-4">
-                    <h2 class="text-sm font-bold">골드딜</h2>
-                    <p class="mt-2 text-[12px] leading-5 text-neutral-500">오늘 자정까지 낮은 가격순으로 볼 수 있습니다.</p>
-                    <a href="/products?sort=price_asc" class="mt-3 inline-block text-[12px] font-bold text-brand">남은 시간 {{ countdown }}</a>
-                </article>
-            </aside>
         </main>
 
         <ProductSection v-for="section in sections" :key="section.id" :section="section" />
