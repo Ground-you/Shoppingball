@@ -21,6 +21,8 @@ const profile = reactive({
 });
 const passwordForm = reactive({ current_password: '', password: '', password_confirmation: '' });
 const verifyCode = ref('');
+const photoUrl = ref(props.buyer.photo || '');
+const verifyNotice = ref('');
 const accountMessage = ref('');
 const profileError = ref('');
 const profileSaved = ref(false);
@@ -335,34 +337,60 @@ const saveProfile = async () => {
     }
 };
 
+const phoneChanged = computed(() => profile.phone !== (props.buyer.phone || ''));
+const emailChanged = computed(() => profile.email !== (props.buyer.email || ''));
+
+const openPassword = () => {
+    passwordForm.current_password = '';
+    passwordForm.password = '';
+    passwordForm.password_confirmation = '';
+    formError.value = '';
+    popup.value = 'password';
+};
+
 const changePassword = async () => {
-    accountMessage.value = '';
+    formError.value = '';
     try {
         const { data } = await axios.post('/mypage/password', passwordForm);
         accountMessage.value = data.message;
-        passwordForm.current_password = '';
-        passwordForm.password = '';
-        passwordForm.password_confirmation = '';
+        closePopup();
     } catch (error) {
-        accountMessage.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '비밀번호를 바꾸지 못했습니다.';
+        formError.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '비밀번호를 바꾸지 못했습니다.';
     }
 };
-const sendCode = async (url) => {
+
+const startVerify = async (kind) => {
     accountMessage.value = '';
+    formError.value = '';
+    verifyCode.value = '';
+    verifyNotice.value = '';
+
+    if (kind === 'phone' && phoneChanged.value) {
+        accountMessage.value = '바꾼 휴대폰 번호를 먼저 저장해 주세요.';
+        return;
+    }
+
+    if (kind === 'email' && emailChanged.value) {
+        accountMessage.value = '바꾼 이메일을 먼저 저장해 주세요.';
+        return;
+    }
+
     try {
-        const { data } = await axios.post(url);
-        accountMessage.value = data.message;
+        const { data } = await axios.post(kind === 'phone' ? '/mypage/phone-code' : '/mypage/email-code');
+        verifyNotice.value = data.message;
+        popup.value = kind === 'phone' ? 'phone-verify' : 'email-verify';
     } catch (error) {
         accountMessage.value = error.response?.data?.message || '인증번호를 보내지 못했습니다.';
     }
 };
+
 const confirmCode = async (url) => {
-    accountMessage.value = '';
+    formError.value = '';
     try {
-        const { data } = await axios.post(url, { code: verifyCode.value });
-        accountMessage.value = data.message;
+        await axios.post(url, { code: verifyCode.value });
+        window.location.reload();
     } catch (error) {
-        accountMessage.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '인증에 실패했습니다.';
+        formError.value = error.response?.data?.message || Object.values(error.response?.data?.errors || {})[0]?.[0] || '인증에 실패했습니다.';
     }
 };
 const uploadPhoto = async (event) => {
@@ -371,8 +399,7 @@ const uploadPhoto = async (event) => {
     const body = new FormData();
     body.append('photo', file);
     const { data } = await axios.post('/mypage/photo', body);
-    accountMessage.value = '프로필 사진을 바꿨습니다.';
-    event.target.dataset.url = data.photo;
+    photoUrl.value = data.photo;
 };
 
 const saveAddress = async () => {
@@ -444,17 +471,25 @@ const firstError = (error) => {
 
         <main class="mx-auto max-w-[1160px] space-y-4 px-5 py-8">
             <section class="rounded-2xl bg-white px-6 py-5">
-                <div class="pl-[7px]">
-                    <p class="text-sm text-neutral-500">마이쇼핑</p>
-                    <h1 class="mt-1 text-2xl font-bold">{{ buyer.nickname || buyer.name }}님</h1>
-                    <p class="mt-1 text-sm text-neutral-500">{{ buyer.loginId }}</p>
+                <div class="flex items-center gap-4 pl-[7px]">
+                    <label class="group relative h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-full bg-neutral-200">
+                        <img v-if="photoUrl" :src="photoUrl" alt="" class="h-full w-full object-cover">
+                        <span v-else class="grid h-full w-full place-items-center text-xl font-bold text-neutral-400">{{ (buyer.nickname || buyer.name || '?').slice(0, 1) }}</span>
+                        <span class="absolute inset-0 hidden items-center justify-center bg-black/50 px-1 text-center text-[11px] font-bold leading-tight text-white group-hover:flex">프로필변경</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="uploadPhoto">
+                    </label>
+                    <div>
+                        <p class="text-sm text-neutral-500">마이쇼핑</p>
+                        <h1 class="mt-1 text-2xl font-bold">{{ buyer.nickname || buyer.name }}님</h1>
+                        <p class="mt-1 text-sm text-neutral-500">{{ buyer.loginId }}</p>
+                    </div>
                 </div>
 
                 <div class="mt-6 grid gap-6 border-t border-neutral-300 pt-6 lg:grid-cols-[1.5fr_2.5fr]">
                     <div class="flex h-full flex-col pl-[7px]">
                     <h2 class="text-lg font-bold">내 정보 수정</h2>
                     <p v-if="profileError" class="mt-3 text-sm text-brand">{{ profileError }}</p>
-                    <form class="mt-3 flex h-full flex-col gap-3" @submit.prevent="saveProfile">
+                    <form class="mt-3 flex flex-col gap-3" @submit.prevent="saveProfile">
                         <label class="text-sm">
                             <span class="block font-medium leading-5">이름</span>
                             <input v-model="profile.buyer_name" type="text" class="h-8 w-full bg-transparent px-1 outline-none">
@@ -463,40 +498,33 @@ const firstError = (error) => {
                             <span class="block font-medium leading-5">닉네임</span>
                             <input v-model="profile.nickname" type="text" maxlength="10" class="h-8 w-full bg-transparent px-1 outline-none">
                         </label>
-                        <label class="text-sm">
+                        <div class="text-sm">
                             <span class="block font-medium leading-5">이메일</span>
-                            <input v-model="profile.email" type="email" class="h-8 w-full bg-transparent px-1 outline-none">
-                        </label>
-                        <label class="text-sm">
+                            <div class="flex items-center">
+                                <input v-model="profile.email" type="email" class="h-8 min-w-0 flex-1 bg-transparent px-1 outline-none">
+                                <button v-if="buyer.emailVerified && !emailChanged" type="button" class="shrink-0 px-1 text-neutral-400" disabled>인증됨</button>
+                                <button v-else type="button" class="shrink-0 px-1 font-bold text-brand" @click="startVerify('email')">이메일 인증</button>
+                            </div>
+                        </div>
+                        <div class="text-sm">
                             <span class="block font-medium leading-5">휴대폰</span>
-                            <input v-model="profile.phone" type="tel" class="h-8 w-full bg-transparent px-1 outline-none">
-                        </label>
+                            <div class="flex items-center">
+                                <input v-model="profile.phone" type="tel" class="h-8 min-w-0 flex-1 bg-transparent px-1 outline-none">
+                                <button v-if="buyer.phoneVerified && !phoneChanged" type="button" class="shrink-0 px-1 text-neutral-400" disabled>인증됨</button>
+                                <button v-else type="button" class="shrink-0 px-1 font-bold text-brand" @click="startVerify('phone')">휴대폰 인증</button>
+                            </div>
+                        </div>
                         <label class="text-sm">
                             <span class="block font-medium leading-5">생년월일</span>
                             <input v-model="profile.birth_date" type="date" class="h-8 w-full bg-transparent px-1 outline-none">
                         </label>
-                        <div class="mt-auto pt-3">
+                        <div class="pt-3">
                             <button type="submit" class="px-1 text-sm font-bold text-brand">저장</button>
                         </div>
                     </form>
-                    <div class="mt-4 space-y-2 text-sm">
-                        <p v-if="accountMessage" class="text-brand">{{ accountMessage }}</p>
-                        <label class="block">프로필 사진 <input type="file" accept="image/*" class="mt-1 block text-xs" @change="uploadPhoto"></label>
-                        <div class="flex gap-2">
-                            <button type="button" class="font-bold text-brand" @click="sendCode('/mypage/email-code')">이메일 인증번호</button>
-                            <button type="button" class="font-bold text-brand" @click="sendCode('/mypage/phone-code')">휴대폰 인증번호</button>
-                        </div>
-                        <div class="flex gap-2">
-                            <input v-model="verifyCode" type="text" maxlength="6" placeholder="인증번호 6자리" class="h-9 w-36 rounded-lg border border-neutral-300 px-2">
-                            <button type="button" class="text-brand" @click="confirmCode('/mypage/email-confirm')">이메일 확인</button>
-                            <button type="button" class="text-brand" @click="confirmCode('/mypage/phone-confirm')">휴대폰 확인</button>
-                        </div>
-                        <form class="grid gap-2" @submit.prevent="changePassword">
-                            <input v-model="passwordForm.current_password" type="password" placeholder="현재 비밀번호" class="h-9 rounded-lg border border-neutral-300 px-2">
-                            <input v-model="passwordForm.password" type="password" placeholder="새 비밀번호" class="h-9 rounded-lg border border-neutral-300 px-2">
-                            <input v-model="passwordForm.password_confirmation" type="password" placeholder="새 비밀번호 확인" class="h-9 rounded-lg border border-neutral-300 px-2">
-                            <button class="text-left font-bold text-brand">비밀번호 변경</button>
-                        </form>
+                    <div class="mt-auto px-1 pt-6 text-sm">
+                        <button type="button" class="font-bold text-brand" @click="openPassword">비밀번호 변경</button>
+                        <p v-if="accountMessage" class="mt-2 text-brand">{{ accountMessage }}</p>
                     </div>
                     </div>
 
@@ -622,6 +650,9 @@ const firstError = (error) => {
                         {{ popup === 'review-delete' ? '후기 삭제' : '' }}
                         {{ popup === 'claim' ? (claimType === 'exchange' ? '교환 요청' : '환불 요청') : '' }}
                         {{ popup === 'withdraw' ? '회원탈퇴' : '' }}
+                        {{ popup === 'password' ? '비밀번호 변경' : '' }}
+                        {{ popup === 'phone-verify' ? '휴대폰 인증' : '' }}
+                        {{ popup === 'email-verify' ? '이메일 인증' : '' }}
                     </h2>
                     <button type="button" class="text-xl text-neutral-400" @click="closePopup">×</button>
                 </div>
@@ -734,6 +765,20 @@ const firstError = (error) => {
                         <button type="button" class="h-11 flex-1 rounded-lg bg-brand text-sm font-bold text-white" @click="popup === 'address-delete' ? removeAddress() : removePayment()">삭제</button>
                     </div>
                 </div>
+
+                <form v-else-if="popup === 'password'" class="mt-5 space-y-3" @submit.prevent="changePassword">
+                    <p class="text-sm leading-6 text-neutral-600">지금 쓰는 비밀번호를 확인한 뒤에 바꿀 수 있습니다.</p>
+                    <input v-model="passwordForm.current_password" type="password" autocomplete="current-password" placeholder="현재 비밀번호" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                    <input v-model="passwordForm.password" type="password" autocomplete="new-password" placeholder="새 비밀번호" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                    <input v-model="passwordForm.password_confirmation" type="password" autocomplete="new-password" placeholder="새 비밀번호 확인" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                    <button type="submit" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white">변경하기</button>
+                </form>
+
+                <form v-else-if="popup === 'phone-verify' || popup === 'email-verify'" class="mt-5 space-y-3" @submit.prevent="confirmCode(popup === 'phone-verify' ? '/mypage/phone-confirm' : '/mypage/email-confirm')">
+                    <p class="text-sm leading-6 text-neutral-600">{{ verifyNotice || '메일로 받은 인증번호 6자리를 입력해 주세요.' }}</p>
+                    <input v-model="verifyCode" type="text" inputmode="numeric" maxlength="6" placeholder="인증번호 6자리" class="h-11 w-full rounded-lg border border-neutral-300 px-3 text-sm outline-none focus:border-brand">
+                    <button type="submit" class="h-11 w-full rounded-lg bg-brand text-sm font-bold text-white">확인</button>
+                </form>
 
                 <form v-else class="mt-5 space-y-3" @submit.prevent="withdraw">
                     <p class="text-sm leading-6 text-neutral-600">탈퇴하면 이 아이디로 다시 로그인할 수 없습니다. 구매 기록이 있으면 주문 연결을 위해 개인정보를 지운 기록만 남습니다.</p>
