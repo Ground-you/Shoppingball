@@ -158,19 +158,13 @@ class ProductController extends Controller
             ->whereIn('id', $data['ids']);
         $drafts = (clone $selected)->where('sale_status', 'DRAFT')->count();
 
-        // 관리자가 반려·숨김 처리한 상품은 판매자가 상태를 바꿔도 승인 상태가 되돌려지지 않는다.
         (clone $selected)
             ->where('sale_status', '!=', 'DRAFT')
-            ->whereNotIn('approval_status', ['REJECTED', 'HIDDEN'])
             ->update([
                 'sale_status' => $data['sale_status'],
                 'approval_status' => 'APPROVED',
                 'rejected_reason' => null,
             ]);
-        (clone $selected)
-            ->where('sale_status', '!=', 'DRAFT')
-            ->whereIn('approval_status', ['REJECTED', 'HIDDEN'])
-            ->update(['sale_status' => $data['sale_status']]);
 
         return response()->json([
             'message' => $drafts
@@ -222,7 +216,6 @@ class ProductController extends Controller
             $saved = DB::transaction(function () use ($request, $product, $data, $creating, $draft, $prices, &$createdUrls, &$removedUrls) {
                 $store = SellerContext::store();
                 $brandId = $this->brandId($data['brand_name'] ?? null);
-                $adminLocked = ! $creating && in_array($product->approval_status, ['REJECTED', 'HIDDEN'], true);
                 $payload = [
                     'store_id' => $store->id,
                     'category_id' => $data['category_id'] ?? null,
@@ -234,8 +227,8 @@ class ProductController extends Controller
                     'discount_starts_at' => $data['discount_starts_at'] ?? null,
                     'discount_ends_at' => $data['discount_ends_at'] ?? null,
                     'sale_status' => $draft ? 'DRAFT' : $data['sale_status'],
-                    'approval_status' => $adminLocked ? $product->approval_status : 'APPROVED',
-                    'rejected_reason' => $adminLocked ? $product->rejected_reason : null,
+                    'approval_status' => 'APPROVED',
+                    'rejected_reason' => null,
                 ];
 
                 if ($creating) {
