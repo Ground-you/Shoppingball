@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AdminAccount;
 use App\Models\Buyer;
 use App\Models\SellerMember;
 use App\Models\User;
@@ -54,6 +55,11 @@ return [
             'driver' => 'session',
             'provider' => 'seller_members',
         ],
+
+        'admin' => [
+            'driver' => 'session',
+            'provider' => 'admin_accounts',
+        ],
     ],
 
     /*
@@ -87,6 +93,11 @@ return [
         'seller_members' => [
             'driver' => 'eloquent',
             'model' => SellerMember::class,
+        ],
+
+        'admin_accounts' => [
+            'driver' => 'eloquent',
+            'model' => AdminAccount::class,
         ],
 
         // 'users' => [

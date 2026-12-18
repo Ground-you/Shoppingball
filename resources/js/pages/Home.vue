@@ -7,11 +7,13 @@ const props = defineProps({
     shortcuts: { type: Array, default: () => [] },
     categories: { type: Array, default: () => [] },
     banner: { type: Object, required: true },
+    adminBanners: { type: Array, default: () => [] },
+    popups: { type: Array, default: () => [] },
     sections: { type: Array, default: () => [] },
     buyer: { type: Object, default: null },
 });
 
-const slides = [
+const defaultSlides = [
     {
         image: props.banner.image,
         eyebrow: '상품목록',
@@ -43,6 +45,34 @@ const slides = [
         href: '/products?category=' + encodeURIComponent('가전디지털'),
     },
 ];
+
+// 관리자가 올린 메인 배너가 있으면 그것만 보여 준다.
+const slides = props.adminBanners.length
+    ? props.adminBanners.map((item) => ({ image: item.image, eyebrow: '', title: [item.title], href: item.href }))
+    : defaultSlides;
+
+// 팝업은 '오늘 하루 보지 않기'를 누르면 그날은 다시 뜨지 않는다.
+const popupKey = (item) => `popup-hide-${item.id}`;
+const today = () => new Date().toISOString().slice(0, 10);
+const visiblePopups = ref(
+    props.popups.filter((item) => {
+        try {
+            return localStorage.getItem(popupKey(item)) !== today();
+        } catch {
+            return true;
+        }
+    }),
+);
+const closePopup = (item, forToday = false) => {
+    if (forToday) {
+        try {
+            localStorage.setItem(popupKey(item), today());
+        } catch {
+            // 저장할 수 없어도 닫기만 한다.
+        }
+    }
+    visiblePopups.value = visiblePopups.value.filter((entry) => entry.id !== item.id);
+};
 
 const index = ref(0);
 let slideTimer;
@@ -111,5 +141,15 @@ onBeforeUnmount(() => {
                 <p class="w-full">포트폴리오용 화면입니다.</p>
             </div>
         </footer>
+    </div>
+
+    <div v-if="visiblePopups.length" class="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4">
+        <div class="w-full max-w-[420px] overflow-hidden rounded-2xl bg-white">
+            <a :href="visiblePopups[0].href"><img :src="visiblePopups[0].image" :alt="visiblePopups[0].title" class="w-full"></a>
+            <div class="flex justify-between px-4 py-3 text-sm">
+                <button type="button" class="text-neutral-500" @click="closePopup(visiblePopups[0], true)">오늘 하루 보지 않기</button>
+                <button type="button" class="font-bold" @click="closePopup(visiblePopups[0])">닫기</button>
+            </div>
+        </div>
     </div>
 </template>
