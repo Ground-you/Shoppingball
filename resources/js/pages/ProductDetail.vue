@@ -182,15 +182,14 @@ const buy = async () => {
                     <p>{{ store.name }}</p>
                 </div>
                 <h1 class="mt-2 text-[26px] font-bold leading-snug">{{ product.name }}</h1>
-                <a v-if="reviews && product.reviewCount" href="#reviews" class="mt-2 inline-flex items-center gap-1.5 text-sm">
-                    <ReviewStars :value="product.rating" />
-                    <span class="font-bold">{{ Number(product.rating).toFixed(1) }}</span>
-                    <span class="text-neutral-400">후기 {{ product.reviewCount.toLocaleString('ko-KR') }}개</span>
-                </a>
                 <p class="mt-4 text-[28px] font-bold">
                     <span v-if="discount" class="mr-2 text-brand">{{ discount }}%</span>{{ won(salePrice) }}
                 </p>
                 <p v-if="regularPrice > salePrice" class="text-sm text-neutral-400 line-through">{{ won(regularPrice) }}</p>
+                <a href="#reviews" class="mt-2 inline-flex items-center gap-1 text-sm text-amber-500">
+                    ★ {{ product.reviewCount ? Number(product.rating).toFixed(1) : '0' }}
+                    <span class="text-neutral-400">({{ product.reviewCount ? `${Number(product.reviewCount).toLocaleString('ko-KR')}개` : '리뷰없음' }})</span>
+                </a>
 
                 <p class="mt-6 text-sm font-bold">옵션 선택</p>
                 <ul class="mt-2 space-y-2">

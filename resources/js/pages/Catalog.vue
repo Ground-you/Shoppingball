@@ -18,6 +18,8 @@ const props = defineProps({
 
 const items = ref(props.products.map((product) => ({ ...product })));
 const won = (value) => `${Number(value).toLocaleString('ko-KR')}원`;
+const ratingLabel = (product) => (product.reviews ? Number(product.rating).toFixed(1) : '0');
+const reviewLabel = (product) => (product.reviews ? `${Number(product.reviews).toLocaleString('ko-KR')}개` : '리뷰없음');
 const link = (extra) => {
     const params = new URLSearchParams();
     if (props.q) params.set('q', props.q);
@@ -68,6 +70,7 @@ const wish = async (product) => {
                         <div v-else class="grid aspect-square place-items-center rounded-xl bg-neutral-100 text-xs text-neutral-400">이미지 없음</div>
                         <h2 class="mt-2 line-clamp-2 text-sm">{{ product.name }}</h2>
                         <p class="mt-1 text-sm font-bold"><span v-if="product.discount" class="mr-1 text-brand">{{ product.discount }}%</span>{{ won(product.price) }}</p>
+                        <p class="mt-1 text-xs text-amber-500">★ {{ ratingLabel(product) }} <span class="text-neutral-400">({{ reviewLabel(product) }})</span></p>
                     </a>
                     <button type="button" class="mt-1 text-xs text-neutral-500" @click="wish(product)">{{ product.wished ? '관심상품 해제' : '관심상품' }}</button>
                 </article>
