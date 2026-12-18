@@ -82,7 +82,7 @@ const logout = async () => {
                     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
                     카테고리
                 </a>
-                <a v-if="buyer" href="/wishes" class="shrink-0 text-neutral-700">관심상품</a>
+                <a v-if="buyer" href="/wishes" class="shrink-0 text-neutral-700">찜 목록</a>
             </div>
         </div>
     </header>

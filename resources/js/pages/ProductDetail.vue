@@ -220,7 +220,11 @@ const buy = async () => {
                     <input v-model.number="quantity" type="number" min="1" :max="Math.max(maxQuantity, 1)" :disabled="!canBuy" class="qty-box h-12 rounded-lg border border-neutral-300 outline-none focus:border-brand disabled:bg-neutral-100 disabled:text-neutral-400" @change="clampQuantity" @blur="clampQuantity">
                     <button type="button" class="h-12 flex-1 rounded-lg border border-brand font-bold text-brand disabled:cursor-not-allowed disabled:opacity-40" :disabled="adding || !canBuy" @click="addToCart">장바구니</button>
                     <button type="button" class="h-12 flex-1 rounded-lg bg-brand font-bold text-white disabled:cursor-not-allowed disabled:bg-neutral-300" :disabled="adding || !canBuy" @click="buy">{{ canBuy ? '구매하기' : '품절' }}</button>
-                    <button v-if="!preview" type="button" class="h-12 rounded-lg border border-neutral-300 px-4 text-sm" @click="toggleWish">{{ wished ? '관심상품 해제' : '관심상품' }}</button>
+                    <button v-if="!preview" type="button" class="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-neutral-300" :aria-label="wished ? '찜 해제' : '찜'" @click="toggleWish">
+                        <svg viewBox="0 0 24 24" class="h-6 w-6" :class="wished ? 'fill-red-500 stroke-red-500' : 'fill-none stroke-neutral-800'" stroke-width="1.8">
+                            <path d="M12 20s-7-4.35-9.33-8.17C1.06 9.2 2.2 5.5 5.46 4.5c2.06-.64 4.02.16 5.2 1.84L12 8.2l1.34-1.86c1.18-1.68 3.14-2.48 5.2-1.84 3.26 1 4.4 4.7 2.79 7.33C19 15.65 12 20 12 20z" />
+                        </svg>
+                    </button>
                 </div>
                 <p v-if="cartMessage" class="mt-2 text-sm" :class="cartError ? 'text-brand' : 'text-neutral-600'" role="status">
                     {{ cartMessage }}
