@@ -21,21 +21,21 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $data = $request->validate([
-            'login_id' => ['required', 'string', 'max:50'],
-            'password' => ['required', 'string'],
-            'remember' => ['boolean'],
-        ], [
-            'login_id.required' => '아이디를 입력해 주세요.',
-            'password.required' => '비밀번호를 입력해 주세요.',
-        ]);
+        $invalid = response()->json([
+            'message' => '아이디 혹은 비밀번호를 잘못입력했습니다',
+        ], 422);
 
-        $buyer = Buyer::query()->where('login_id', $data['login_id'])->first();
+        $loginId = trim((string) $request->input('login_id', ''));
+        $password = (string) $request->input('password', '');
 
-        if (! $buyer || ! Hash::check($data['password'], $buyer->password_hash)) {
-            return response()->json([
-                'message' => '아이디 또는 비밀번호가 올바르지 않습니다.',
-            ], 422);
+        if ($loginId === '' || $password === '' || mb_strlen($loginId) > 50) {
+            return $invalid;
+        }
+
+        $buyer = Buyer::query()->where('login_id', $loginId)->first();
+
+        if (! $buyer || ! Hash::check($password, $buyer->password_hash)) {
+            return $invalid;
         }
 
         if ($buyer->status !== 'ACTIVE') {
@@ -44,7 +44,7 @@ class AuthController extends Controller
             ], 422);
         }
 
-        Auth::guard('buyer')->login($buyer, (bool) ($data['remember'] ?? false));
+        Auth::guard('buyer')->login($buyer, $request->boolean('remember'));
         $request->session()->regenerate();
         $buyer->forceFill(['last_login_at' => now()])->save();
 
